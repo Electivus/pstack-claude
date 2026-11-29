@@ -324,6 +324,21 @@ describe("T3Child", () => {
     expect(Date.now() - at).toBeLessThan(2000);
   });
 
+  test("an end stops waiting after the grace while T3 Code has not answered the final task status", async () => {
+    const { session, calls } = fakeT3({
+      delegate_task: () => reply(delegated),
+      t3_thread_wait: () => reply({ timedOut: false }),
+      task_status: () => new Promise(() => {}),
+      task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
+    });
+    const child = new T3Child(session, { title: "probe", onStart: () => {} }, "work");
+    await waitFor(() => calls.some((c) => c.name === "task_status"));
+    const at = Date.now();
+    child.end(100);
+    expect((await child.exited).settled).toBe(false);
+    expect(Date.now() - at).toBeLessThan(2000);
+  });
+
   test("a reply split over several data lines with CRLF line endings, after a priming event and a notification, is read whole", async () => {
     const crlf = (reply) => `id: 1\r\ndata:\r\n\r\n: ping\r\ndata: {"jsonrpc": "2.0", "method": "notifications/message"}\r\n\r\nevent: message\r\n${JSON.stringify(reply, null, 2).split("\n").map((line) => `data: ${line}`).join("\r\n")}\r\n\r\n`;
     const { session } = fakeT3(completing(), crlf);
@@ -347,7 +362,7 @@ describe("T3Child", () => {
     });
     const child = new T3Child(session, { title: "probe", onStart: () => {} }, "x");
     await waitFor(() => calls.some((c) => c.name === "task_status"));
-    child.end();
+    child.end(5000);
     expect(await child.exited).toMatchObject({ settled: true, finalText: "the answer" });
   });
 

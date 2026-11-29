@@ -89,6 +89,8 @@ export class T3Child {
   private ending = false;
   private cancelled?: { taskId: string; done: Promise<void> };
   private readonly stopWaiting = new AbortController();
+  // Only the grace deadline: a refused cancel aborts stopWaiting, yet a finished run's status still counts.
+  private readonly graceOver = new AbortController();
   private readonly stopped = new Promise<void>((resolve) => this.stopWaiting.signal.addEventListener("abort", () => resolve()));
 
   constructor(session: T3Session, launch: T3Launch, prompt: string) {
@@ -125,7 +127,11 @@ export class T3Child {
   end(graceMs: number): void {
     this.ending = true;
     void this.cancel();
-    setTimeout(() => this.stopWaiting.abort(new Error(`T3 Code had not settled thread ${this.threadId} ${graceMs} ms after the cancel of task ${this.taskId}.`)), graceMs).unref();
+    setTimeout(() => {
+      const late = new Error(`T3 Code had not settled thread ${this.threadId} ${graceMs} ms after the cancel of task ${this.taskId}.`);
+      this.graceOver.abort(late);
+      this.stopWaiting.abort(late);
+    }, graceMs).unref();
   }
 
   // The exit hook runs synchronously, so a task_cancel would never go out; a resumed session inside T3 Code cancels the task as an orphan.
@@ -145,7 +151,7 @@ export class T3Child {
         await this.steersAnswered();
         try {
           await settled(this.mcp, threadId, this.runId, this.stopWaiting.signal);
-          result = await this.mcp.call(taskResult, "task_status", { taskId: this.taskId });
+          result = await this.mcp.call(taskResult, "task_status", { taskId: this.taskId }, this.graceOver.signal);
         } catch (e) {
           result = e as Error;
           if (steers === this.steers || !(await Promise.race([this.steersAnswered(), sleep(launch.graceMs, false, { ref: false })]))) break;
