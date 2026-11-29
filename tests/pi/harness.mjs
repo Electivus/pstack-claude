@@ -229,4 +229,21 @@ export function alive(pid) {
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Runs fn with env's variables set, and an undefined one unset, then puts back what was there.
+export async function withEnv(env, fn) {
+  const saved = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
+  const put = (vars) => {
+    for (const [name, value] of Object.entries(vars)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  put(env);
+  try {
+    return await fn();
+  } finally {
+    put(saved);
+  }
+}
+
 export const readEntries = (file) => readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
