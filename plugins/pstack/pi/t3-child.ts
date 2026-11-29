@@ -157,6 +157,11 @@ export class T3Child {
           if (steers === this.steers || !(await Promise.race([this.steersAnswered(), sleep(launch.graceMs, false, { ref: false })]))) break;
         }
       } while (steers !== this.steers);
+      // Aborted by a refused cancel, not the grace: a task that ended first refuses the cancel and still has its reply.
+      if (result instanceof Error && this.stopWaiting.signal.aborted && !this.graceOver.signal.aborted) {
+        const status = await this.mcp.call(taskResult, "task_status", { taskId: this.taskId }, this.graceOver.signal).catch(() => undefined);
+        if (status?.status === "completed") result = status;
+      }
       this.done = true;
       if (result instanceof Error) throw result;
       const { status, summary } = result;

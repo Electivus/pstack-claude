@@ -339,6 +339,21 @@ describe("T3Child", () => {
     expect(Date.now() - at).toBeLessThan(2000);
   });
 
+  test("a cancel refused for a finished task while the thread wait is still on its way keeps the run's summary", async () => {
+    let answerWait;
+    const waitAnswered = new Promise((resolve) => (answerWait = resolve));
+    const { session, calls } = fakeT3({
+      delegate_task: () => reply(delegated),
+      t3_thread_wait: async () => (await waitAnswered, reply({ timedOut: false })),
+      task_cancel: () => (setTimeout(answerWait, 25), failure("Task task-1 already completed.")),
+      task_status: () => reply({ status: "completed", summary: "the answer" }),
+    });
+    const child = new T3Child(session, { title: "probe", onStart: () => {} }, "x");
+    await waitFor(() => calls.some((c) => c.name === "t3_thread_wait"));
+    child.end(5000);
+    expect(await child.exited).toMatchObject({ settled: true, finalText: "the answer" });
+  });
+
   test("a reply split over several data lines with CRLF line endings, after a priming event and a notification, is read whole", async () => {
     const crlf = (reply) => `id: 1\r\ndata:\r\n\r\n: ping\r\ndata: {"jsonrpc": "2.0", "method": "notifications/message"}\r\n\r\nevent: message\r\n${JSON.stringify(reply, null, 2).split("\n").map((line) => `data: ${line}`).join("\r\n")}\r\n\r\n`;
     const { session } = fakeT3(completing(), crlf);
@@ -653,7 +668,7 @@ describe("the pi agent host: t3 sheet line", () => {
     await waitFor(() => calls.some((c) => c.name === "task_status"));
     await pi.call("stop_agent", { id: "long" }, ctx);
     expect(calls.filter((c) => c.name === "task_cancel").map((c) => c.args.taskId)).toEqual(["task-1", "task-2"]);
-    expect(calls.filter((c) => c.name === "task_status").map((c) => c.args.taskId)).toEqual(refuse ? ["task-1"] : ["task-1", "task-2"]);
+    expect(calls.filter((c) => c.name === "task_status").map((c) => c.args.taskId)).toEqual(["task-1", "task-2"]);
     expect(pi.entries.findLast((e) => e.data.status === "running").data.t3TaskId).toBe("task-2");
     expect(pi.entries.at(-1).data).toMatchObject({ status: "stopped" });
     expect(pi.entries.at(-1).data.finalText).toContain(refuse ? "T3 Code did not cancel task task-2, so thread thread-1 may still be running" : "(stopped before it replied)");
