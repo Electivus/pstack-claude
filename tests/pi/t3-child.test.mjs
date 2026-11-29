@@ -296,7 +296,8 @@ describe("T3Child", () => {
       delegate_task: async () => (await answered, reply(delegated)),
       task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
     });
-    const child = new T3Child(session, { title: "probe", onStart: () => {} }, "work");
+    const started = [];
+    const child = new T3Child(session, { title: "probe", onStart: (task) => started.push(task) }, "work");
     await waitFor(() => calls.length === 1);
     const at = Date.now();
     child.end(100);
@@ -305,6 +306,8 @@ describe("T3Child", () => {
     answer();
     await waitFor(() => calls.some((c) => c.name === "task_cancel"));
     expect(calls.find((c) => c.name === "task_cancel").args).toMatchObject({ taskId: "task-1" });
+    // The run is over, so a resumed run under the same agent keeps its own thread and task.
+    expect(started).toEqual([]);
   });
 
   test("an end during the launch stops waiting after the grace while T3 Code has not answered the cancel", async () => {

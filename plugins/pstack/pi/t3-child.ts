@@ -110,7 +110,7 @@ export class T3Child {
       this.runId = runId;
       if (!taskId) return;
       this.taskId = taskId;
-      this.onStart({ threadId, taskId });
+      if (!this.over) this.onStart({ threadId, taskId });
       if (this.ending || this.done) void this.cancel();
     });
     this.steers = send.catch(() => undefined);
@@ -181,7 +181,7 @@ export class T3Child {
       if (!taskId) throw new Error(`T3 Code took the message in thread ${launch.threadId} without starting a task.`);
       this.taskId = taskId;
       this.runId = runId;
-      launch.onStart({ threadId: launch.threadId, taskId });
+      if (!this.over) launch.onStart({ threadId: launch.threadId, taskId });
       return launch.threadId;
     }
     const thinking = launch.thinking && (await this.takesThinking(launch.model, launch.thinking)) ? { options: { thinking: launch.thinking } } : {};
@@ -190,7 +190,7 @@ export class T3Child {
     this.threadId = task.childThreadId;
     this.taskId = task.taskId;
     this.runId = task.childRunId ?? undefined;
-    launch.onStart({ threadId: task.childThreadId, taskId: task.taskId });
+    if (!this.over) launch.onStart({ threadId: task.childThreadId, taskId: task.taskId });
     return task.childThreadId;
   }
 
@@ -216,6 +216,11 @@ export class T3Child {
       this.cancelled = { taskId, done };
     }
     return this.cancelled.done;
+  }
+
+  // Once the run has ended or given up, a late answer's task belongs to no run, so it is only cancelled.
+  private get over(): boolean {
+    return this.done || this.graceOver.signal.aborted;
   }
 
   private untilStopped<T>(work: Promise<T>): Promise<T> {
