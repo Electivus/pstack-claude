@@ -150,7 +150,7 @@ describe("T3Child", () => {
     expect(await child.steer("first")).toEqual({ response: { success: true }, taken: true });
     expect(await child.steer("second")).toEqual({ response: undefined, taken: false });
     expect(calls.filter((c) => c.name === "t3_thread_send").map((c) => c.args.mode)).toEqual(["steer", "steer"]);
-    child.end();
+    child.end(5000);
     expect(await child.exited).toMatchObject({ settled: false, errorMessage: "Child task ended with status interrupted." });
     expect(calls.find((c) => c.name === "task_cancel").args).toMatchObject({ taskId: "task-1" });
     expect(await child.steer("late")).toEqual({ response: undefined, taken: false });
