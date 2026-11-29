@@ -327,19 +327,19 @@ test("without ORCA_WORKTREE_ID the workspace is ORCA_WORKSPACE_ID, which Orca se
 });
 
 test("the env file leaves out the variables sh holds read-only, so sourcing it never stops the launch", () => {
-  const file = join(scratchDir(), "env");
-  writeFileSync(file, envScript({ UID: "1", EUID: "1", PPID: "1", SHELLOPTS: "x", BASHOPTS: "x", PSTACK_A: "a" }, "ORCA_"));
+  const dir = scratchDir();
+  writeFileSync(join(dir, "env"), envScript({ UID: "1", EUID: "1", PPID: "1", SHELLOPTS: "x", BASHOPTS: "x", PSTACK_A: "a" }, "ORCA_"));
   for (const shell of ["sh", "bash"]) {
-    expect(spawnSync(shell, ["-c", '. "$1" && printf %s "$PSTACK_A"', "sh", file], { encoding: "utf8" }).stdout).toBe("a");
+    expect(spawnSync(shell, ["-c", '. ./env && printf %s "$PSTACK_A"'], { cwd: dir, encoding: "utf8" }).stdout).toBe("a");
   }
 });
 
 test("the env file drops the variables of the terminal program it is written for", () => {
-  const file = join(scratchDir(), "env");
+  const dir = scratchDir();
   const env = { PSTACK_A: "a", ORCA_PANE_KEY: "parent", ORCA_PI_STATUS_OWNED: "1", HC_TERMINAL_ID: "t0", TERM: "dumb" };
   const exported = (prefix) => {
-    writeFileSync(file, envScript(env, prefix));
-    return spawnSync("sh", ["-c", '. "$1" && env', "sh", file], { encoding: "utf8", env: {} }).stdout;
+    writeFileSync(join(dir, "env"), envScript(env, prefix));
+    return spawnSync("sh", ["-c", ". ./env && env"], { cwd: dir, encoding: "utf8", env: {} }).stdout;
   };
   const names = (out) => Object.keys(env).filter((name) => out.includes(`\n${name}=`) || out.startsWith(`${name}=`));
   expect(names(exported("ORCA_"))).toEqual(["PSTACK_A", "HC_TERMINAL_ID"]);
