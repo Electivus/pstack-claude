@@ -133,8 +133,11 @@ export class T3Child {
 
   private async drive(launch: T3Launch, prompt: string): Promise<ChildExit> {
     try {
-      const threadId = await this.start(launch, prompt);
-      if (this.ending) await this.cancel();
+      const starting = this.start(launch, prompt);
+      // A launch answered after the grace still names a task, and that task is cancelled.
+      starting.then(() => (this.ending ? this.cancel() : undefined), () => undefined);
+      const threadId = await this.untilStopped(starting);
+      if (this.ending) await this.untilStopped(Promise.resolve(this.cancel()));
       let steers: Promise<unknown>;
       let result: Static<typeof taskResult> | Error;
       do {
@@ -202,6 +205,10 @@ export class T3Child {
       this.cancelled = { taskId, done };
     }
     return this.cancelled.done;
+  }
+
+  private untilStopped<T>(work: Promise<T>): Promise<T> {
+    return Promise.race([work, this.stopped.then(() => Promise.reject(this.stopWaiting.signal.reason as Error))]);
   }
 
   private steersAnswered(): Promise<boolean> {

@@ -289,6 +289,41 @@ describe("T3Child", () => {
     expect(calls.map((c) => c.name)).toEqual(["delegate_task", "task_cancel", "t3_thread_wait", "task_status"]);
   });
 
+  test("an end stops waiting after the grace while T3 Code has not answered the launch, and cancels the task a late answer names", async () => {
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    const { session, calls } = fakeT3({
+      delegate_task: async () => (await answered, reply(delegated)),
+      task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
+    });
+    const child = new T3Child(session, { title: "probe", onStart: () => {} }, "work");
+    await waitFor(() => calls.length === 1);
+    const at = Date.now();
+    child.end(100);
+    expect((await child.exited).settled).toBe(false);
+    expect(Date.now() - at).toBeLessThan(2000);
+    answer();
+    await waitFor(() => calls.some((c) => c.name === "task_cancel"));
+    expect(calls.find((c) => c.name === "task_cancel").args).toMatchObject({ taskId: "task-1" });
+  });
+
+  test("an end during the launch stops waiting after the grace while T3 Code has not answered the cancel", async () => {
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    const { session, calls } = fakeT3({
+      delegate_task: async () => (await answered, reply(delegated)),
+      task_cancel: () => new Promise(() => {}),
+    });
+    const child = new T3Child(session, { title: "probe", onStart: () => {} }, "work");
+    await waitFor(() => calls.length === 1);
+    const at = Date.now();
+    child.end(300);
+    answer();
+    await waitFor(() => calls.some((c) => c.name === "task_cancel"));
+    expect((await child.exited).settled).toBe(false);
+    expect(Date.now() - at).toBeLessThan(2000);
+  });
+
   test("a reply split over several data lines with CRLF line endings, after a priming event and a notification, is read whole", async () => {
     const crlf = (reply) => `id: 1\r\ndata:\r\n\r\n: ping\r\ndata: {"jsonrpc": "2.0", "method": "notifications/message"}\r\n\r\nevent: message\r\n${JSON.stringify(reply, null, 2).split("\n").map((line) => `data: ${line}`).join("\r\n")}\r\n\r\n`;
     const { session } = fakeT3(completing(), crlf);
