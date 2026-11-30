@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.163 - watch-pr accepts --repo owner/repo
+
+`watch-pr --repo` accepts `owner/repo`, the form `ship-pr --repo` takes, and means the same as `--owner owner --repo repo`. Before, `watch-pr` read `--repo` as the repository name alone, so `--repo=Electivus/pstack-claude` queried `Electivus/Electivus/pstack-claude` and retried for minutes before it gave up ([#50](https://github.com/Electivus/pstack-claude/issues/50)). A bare `--repo <name>` works as before. A value such as `a/b/c` or `/repo`, or an `--owner` that names a different owner than `--repo`, now exits 64 at once with a message that names the flag, before any GitHub call. A new test in `cli.port.test.ts` covers these cases. It failed before the fix and passes after it, and `watch-pr 61 --status-only` against this repository read PR 61 with each accepted spelling.
+
 ## 0.9.162 - T3 refused-cancel docs match the fork
 
 `docs/reference.md` and the Pi tool map in `pi-tools.md` now describe a refused T3 Code cancel as this fork handles it since 0.9.160. With `pi agent host: t3`, a `stop_agent` whose cancel T3 Code refuses because the task has already completed leaves the agent stopped with that task's reply as its text. A cancel refused for another reason still leaves the refusal as the text. A stop before T3 Code has answered the launch returns after the kill grace, and the task that a later answer names is cancelled. Both documents had said a refused cancel always leaves the refusal, which is how upstream 0.9.160 behaved ([#62](https://github.com/Electivus/pstack-claude/issues/62)). Each new sentence was checked against `t3-child.ts` and the `t3-child.test.mjs` cases that cover it, and the full suite and the local CI lint jobs pass.

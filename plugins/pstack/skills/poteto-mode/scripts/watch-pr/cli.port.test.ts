@@ -253,3 +253,41 @@ describe("--expect-app", () => {
     );
   });
 });
+
+describe("--repo owner/repo", () => {
+  const refusal = (argv: string[]): string => {
+    const stderr: string[] = [];
+    expect(() =>
+      parseArgs(argv, { stdout: () => {}, stderr: (v) => stderr.push(v) })
+    ).toThrow();
+    return stderr.join("");
+  };
+
+  it("means the same as --owner owner --repo repo", () => {
+    for (const argv of [
+      ["--repo", "o/r"],
+      ["--repo=o/r"],
+      ["--owner", "o", "--repo", "o/r"],
+    ])
+      expect(parseArgs(argv, silentIo)).toMatchObject({
+        owner: "o",
+        repo: "r",
+      });
+  });
+
+  it("keeps a bare repository name", () => {
+    expect(parseArgs(["--repo", "r"], silentIo)).toMatchObject({
+      owner: null,
+      repo: "r",
+    });
+  });
+
+  it("refuses an --owner that differs from the owner in --repo", () => {
+    expect(refusal(["--owner", "a", "--repo", "b/r"])).toContain("--owner");
+  });
+
+  it("refuses a value that is not repo or owner/repo", () => {
+    for (const value of ["a/b/c", "/r", "o/"])
+      expect(refusal(["--repo", value])).toContain("--repo");
+  });
+});
