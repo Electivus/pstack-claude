@@ -55,15 +55,12 @@ export interface T3Launch {
   model?: string;
   thinking?: string;
   threadId?: string;
-  requestId?: string;
+  requestId: string;
   graceMs: number;
   onStart: (task: T3Task) => void;
 }
 
-interface T3Request {
-  requestId: string;
-  title: string;
-}
+type T3Request = Pick<T3Launch, "requestId" | "title" | "threadId">;
 
 // A T3 Code thread takes no launch flags, so its first message carries the agent file's body.
 export function t3Brief(agent: { subagentType: string; systemPromptFile?: string }, prompt: string): string {
@@ -177,23 +174,15 @@ export class T3Child {
   }
 
   private async start(launch: T3Launch, prompt: string): Promise<string> {
-    if (launch.threadId !== undefined) {
-      this.threadId = launch.threadId;
-      const { taskId, runId } = await this.mcp.call(sent, "t3_thread_send", { threadId: launch.threadId, message: prompt, mode: "auto" });
-      if (!taskId) throw new Error(`T3 Code took the message in thread ${launch.threadId} without starting a task.`);
-      this.taskId = taskId;
-      this.runId = runId;
-      if (!this.over) launch.onStart({ threadId: launch.threadId, taskId });
-      return launch.threadId;
-    }
-    const thinking = launch.thinking && (await this.takesThinking(launch.model, launch.thinking)) ? { options: { thinking: launch.thinking } } : {};
+    this.threadId = launch.threadId;
+    const thinking = launch.threadId === undefined && launch.thinking && (await this.takesThinking(launch.model, launch.thinking)) ? { options: { thinking: launch.thinking } } : {};
     const target = { ...(launch.model && { model: launch.model }), ...thinking };
-    const task = await this.mcp.call(delegated, "delegate_task", { task: prompt, title: launch.title, target, mode: "async", clientRequestId: launch.requestId });
-    this.threadId = task.childThreadId;
-    this.taskId = task.taskId;
-    this.runId = task.childRunId ?? undefined;
-    if (!this.over) launch.onStart({ threadId: task.childThreadId, taskId: task.taskId });
-    return task.childThreadId;
+    const { threadId, taskId, runId } = await launchRun(this.mcp, launch, prompt, target);
+    this.threadId = threadId;
+    this.taskId = taskId;
+    this.runId = runId;
+    if (!this.over) launch.onStart({ threadId, taskId });
+    return threadId;
   }
 
   private async takesThinking(model: string | undefined, thinking: string): Promise<boolean> {
@@ -234,18 +223,22 @@ export class T3Child {
   }
 }
 
+async function launchRun(mcp: T3Mcp, { requestId, title, threadId }: T3Request, message: string, target?: object): Promise<T3Task & { runId?: string }> {
+  if (threadId === undefined) {
+    const task = await mcp.call(delegated, "delegate_task", { task: message, title, target, mode: "async", clientRequestId: requestId });
+    return { threadId: task.childThreadId, taskId: task.taskId, runId: task.childRunId ?? undefined };
+  }
+  const { taskId, runId } = await mcp.call(sent, "t3_thread_send", { threadId, message, mode: "auto", clientRequestId: requestId });
+  if (!taskId) throw new Error(`T3 Code took the message in thread ${threadId} without starting a task.`);
+  return { threadId, taskId, runId };
+}
+
 export async function cancelOrphan(orphan: T3Task | T3Request): Promise<boolean> {
   const session = t3Session();
   if (!session) return false;
   const mcp = new T3Mcp(session);
   // T3 Code answers a request id it has seen with that launch's task, so a launch whose answer never came is found by sending it again.
-  const task =
-    "taskId" in orphan
-      ? orphan
-      : await mcp.call(delegated, "delegate_task", { task: LOST_LAUNCH, title: orphan.title, mode: "async", clientRequestId: orphan.requestId }).then(
-          ({ taskId, childThreadId }) => ({ taskId, threadId: childThreadId }),
-          () => undefined,
-        );
+  const task = "taskId" in orphan ? orphan : await launchRun(mcp, orphan, LOST_LAUNCH).catch(() => undefined);
   if (!task) return false;
   try {
     await mcp.call(Type.Unknown(), "task_cancel", { taskId: task.taskId, reason: "its Pi session ended" });
@@ -263,7 +256,7 @@ export const t3Host = {
   fate: ({ t3TaskId, t3RequestId, parentPid }: T3Record): Fate =>
     t3TaskId === undefined && t3RequestId === undefined ? "gone" : parentPid !== process.pid && alive(parentPid) ? "kept" : "orphan",
   reap: async ({ t3TaskId, t3RequestId, agent }: T3Record): Promise<Fate> => {
-    const orphan = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : t3RequestId && { requestId: t3RequestId, title: agent.description };
+    const orphan = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : t3RequestId && { requestId: t3RequestId, title: agent.description, threadId: agent.t3ThreadId };
     return orphan && (await cancelOrphan(orphan)) ? "gone" : "orphan";
   },
   notEnded: ({ t3TaskId, t3RequestId }: T3Record): string => `T3 Code task ${t3TaskId ?? `of launch request ${t3RequestId}`} has not been cancelled`,

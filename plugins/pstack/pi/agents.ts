@@ -348,7 +348,7 @@ export class AgentRunner {
         identity.t3ThreadId = threadId;
         this.track(identity.id, { t3TaskId: taskId });
       };
-      const requestId = identity.t3ThreadId ? undefined : randomUUID();
+      const requestId = randomUUID();
       const launch = { title: identity.description, model: identity.model, thinking: identity.thinking, threadId: identity.t3ThreadId, requestId, graceMs: this.settings.killGraceMs, onStart };
       return { child: new T3Child(t3, launch, identity.t3ThreadId ? prompt : t3Brief(identity, prompt)), host, t3RequestId: requestId };
     }

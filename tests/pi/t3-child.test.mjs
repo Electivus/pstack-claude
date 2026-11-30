@@ -486,8 +486,9 @@ describe("the pi agent host: t3 sheet line", () => {
     const id = pi.entries[0].data.agent.id;
     await pi.call("send_message", { to: id, message: "more" }, ctx);
     await waitFor(() => pi.entries.at(-1).data.status === "completed" && calls.some((c) => c.name === "t3_thread_send"));
-    expect(calls.find((c) => c.name === "t3_thread_send").args).toEqual({ threadId: "thread-1", message: "more", mode: "auto" });
-    expect(pi.entries.findLast((e) => e.data.status === "running").data).toMatchObject({ host: "t3", t3TaskId: "task-2" });
+    const { args } = calls.find((c) => c.name === "t3_thread_send");
+    expect(args).toEqual({ threadId: "thread-1", message: "more", mode: "auto", clientRequestId: expect.any(String) });
+    expect(pi.entries.findLast((e) => e.data.status === "running").data).toMatchObject({ host: "t3", t3TaskId: "task-2", t3RequestId: args.clientRequestId });
   });
 
   test("an agent whose first T3 launch failed starts in T3 Code on send_message", async () => {
