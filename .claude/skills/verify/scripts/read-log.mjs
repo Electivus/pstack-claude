@@ -173,6 +173,36 @@ function localLogs(since) {
   });
 }
 
+const pstackAgents = () => {
+  const dir = new URL("../../../../plugins/pstack/agents/", import.meta.url);
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => readFileSync(new URL(f, dir), "utf8").match(/^name: *(.+)$/m)[1].trim());
+};
+
+// VS Code lists runSubagent's agents in an <agents> block of the request's system prompt. Helper requests, such as tool grouping, carry none, so the main request's file is not always system_prompt_0.json.
+function agentsBlocks(dir, requests) {
+  const files = [...new Set(requests.map((s) => s.attrs?.systemPromptFile).filter(Boolean))];
+  return files.flatMap((file) => {
+    const block = JSON.parse(readFileSync(join(dir, file), "utf8")).content.match(/<agents>([\s\S]*?)<\/agents>/)?.[1];
+    if (!block) return [];
+    const debugNames = [...new Set(requests.filter((s) => s.attrs.systemPromptFile === file).map((s) => s.attrs.debugName))];
+    return [{ systemPromptFile: file, requests: debugNames, names: [...block.matchAll(/<name>(.*?)<\/name>/g)].map((m) => m[1]) }];
+  });
+}
+
+// Copilot Chat cuts a long response attribute and appends "[truncated]", which leaves it unparsable, so keep its raw text.
+function replyTexts(response) {
+  try {
+    return JSON.parse(response)
+      .flatMap((m) => m.parts ?? [])
+      .filter((p) => p.type === "text")
+      .map((p) => p.content);
+  } catch {
+    return [response];
+  }
+}
+
 function readLocal(since) {
   for (const path of localLogs(since)) {
     const spans = jsonl(path);
@@ -184,6 +214,7 @@ function readLocal(since) {
       .map((f) => JSON.parse(readFileSync(join(dirname(path), f), "utf8")).content);
     const inputMessages = requests.flatMap((s) => JSON.parse(s.attrs?.inputMessages ?? "[]")).filter((m) => m.role !== "assistant");
     const hookSpans = spans.filter((s) => (/hook/i.test(s.type) || /hook/i.test(s.name ?? "")) && s.name !== "Hook Discovery");
+    const agents = agentsBlocks(dirname(path), requests);
     const detail = (name) => [...new Set(spans.filter((s) => s.name === name).map((s) => s.attrs?.details))];
     return {
       done: spans.some((s) => s.type === "turn_end"),
@@ -196,14 +227,11 @@ function readLocal(since) {
         .flatMap((d) => d?.split(/ \| |, /) ?? [])
         .filter((e) => !e.startsWith("[skipped]") || /hook/i.test(e)),
       contextIncluded: [...new Set(spans.filter((s) => s.name === "Custom Instructions").map((s) => s.attrs?.details?.split("\n")[0]))],
-      replies: spans
-        .filter((s) => s.type === "agent_response")
-        .flatMap((s) => JSON.parse(s.attrs?.response ?? "[]"))
-        .flatMap((m) => m.parts ?? [])
-        .filter((p) => p.type === "text")
-        .map((p) => p.content),
+      replies: spans.filter((s) => s.type === "agent_response").flatMap((s) => replyTexts(s.attrs?.response ?? "[]")),
       hooks: hookSpans.map((s) => `${s.name} ${s.status} ${clip(s.attrs, 300)}`),
       tools: spans.filter((s) => s.type === "tool_call").map((s) => `${s.name} ${s.status}`),
+      agents: agents.length ? agents : "no request in main.jsonl has an <agents> block",
+      pstackAgentsMissing: pstackAgents().filter((name) => !agents.some((a) => a.names.includes(name))),
       errors: spans.filter((s) => s.status && s.status !== "ok").map((s) => `${s.type} ${s.name} ${clip(s.attrs, 400)}`),
       markersDelivered: deliveredMarkers([...systemPrompts, ...inputMessages]),
       markersInHookOutput: hookMarkers(hookSpans.map((s) => s.attrs?.output)),
