@@ -99,6 +99,8 @@ export class OrcaChild {
     this.cli = opts.session.cli;
     const files = { env: `${opts.files}.env`, prompt: `${opts.files}.prompt`, script: `${opts.files}.sh`, err: `${opts.files}.err`, pid: `${opts.files}.pid` };
     this.files = files;
+    // Every launch of the agent shares the pid file, and one the parent's exit left names a process this launch does not own.
+    remove(files.pid);
     writeFileSync(files.env, envScript({ ...process.env, ...opts.env }, "ORCA_"), { mode: 0o600 });
     // Pi reads an argument that starts with @ as a file, even after --, and one that starts with / as a command.
     writeFileSync(files.prompt, /^[@/]/.test(prompt) ? ` ${prompt}` : prompt, { mode: 0o600 });
