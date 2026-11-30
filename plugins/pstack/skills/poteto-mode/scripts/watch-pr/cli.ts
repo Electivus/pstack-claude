@@ -95,9 +95,21 @@ function commitSha(value: string): string {
     );
   return value.toLowerCase();
 }
+interface RepoOption {
+  readonly owner: string | null;
+  readonly repo: string;
+}
+function repoOption(value: string): RepoOption {
+  const parts = value.split("/");
+  if (parts.length === 1) return { owner: null, repo: value };
+  const [owner, repo] = parts;
+  if (parts.length !== 2 || owner === "" || repo === "")
+    throw new InvalidArgumentError("must be <repo> or <owner>/<repo>");
+  return { owner, repo };
+}
 interface RawOptions {
   readonly owner?: string;
-  readonly repo?: string;
+  readonly repo?: RepoOption;
   readonly pr?: T.PrNumber;
   readonly stack: boolean;
   readonly queuedStack: boolean;
@@ -123,7 +135,11 @@ export function parseArgs(
     .configureOutput({ writeOut: io.stdout, writeErr: io.stderr })
     .exitOverride()
     .option("--owner <owner>", "GitHub repository owner")
-    .option("--repo <repo>", "GitHub repository name")
+    .option(
+      "--repo <repo>",
+      "GitHub repository name, or owner/repo",
+      repoOption
+    )
     .argument("[pr]", "pull request number, same as --pr", prNumber)
     .allowExcessArguments()
     .option("--pr <number>", "pull request number", prNumber)
@@ -194,6 +210,11 @@ export function parseArgs(
     program.error(
       "error: use --pr <number> or the positional number, not both"
     );
+  const repoOwner = raw.repo?.owner ?? null;
+  if (raw.owner !== undefined && repoOwner !== null && raw.owner !== repoOwner)
+    program.error(
+      `error: --owner ${raw.owner} differs from the owner ${repoOwner} in --repo`
+    );
   if (raw.stackPrs !== undefined && !raw.queuedStack)
     program.error("error: --stack-prs requires --queued-stack");
   if (raw.head !== undefined && (raw.stack || raw.queuedStack))
@@ -201,8 +222,8 @@ export function parseArgs(
       "error: --head watches one PR, so it cannot be used with --stack or --queued-stack"
     );
   return {
-    owner: raw.owner ?? null,
-    repo: raw.repo ?? null,
+    owner: raw.owner ?? repoOwner,
+    repo: raw.repo?.repo ?? null,
     pr: raw.pr ?? positional ?? null,
     mode: raw.queuedStack ? "queued-stack" : raw.stack ? "stack" : "single",
     stackPrs: raw.stackPrs ?? [],
