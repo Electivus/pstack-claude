@@ -31,9 +31,11 @@ afterEach(() => {
 });
 
 const kill = (pid) => {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {}
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {}
+  }
 };
 const logged = (dir, name) => (existsSync(join(dir, name)) ? readEntries(join(dir, name)) : []);
 
@@ -172,6 +174,15 @@ describe("OrcaChild", () => {
     expect(run.started).toEqual([]);
     expect(run.leftovers()).toEqual([]);
   }, 20_000);
+
+  test("a terminal create that fails after Orca started the tab, as one answering after its 10 s timeout does, ends the tab's pi before the run fails", async () => {
+    const run = launch("x", { script: { login: true, hang: true, slow: { "terminal create": 1000 }, failAfter: { "terminal create": "lost" } } });
+    expect(await run.child.exited).toMatchObject({ settled: false, errorMessage: "lost" });
+    expect(run.pi()).toHaveLength(2);
+    const [{ pid }, { tool }] = run.pi();
+    expect([alive(pid), alive(tool)]).toEqual([false, false]);
+    expect(run.leftovers()).toEqual([]);
+  });
 
   test("a run whose terminal close hangs still ends once the call gives up after 10 s", async () => {
     const run = launch("x", { script: { delay: { "terminal close": 60_000 } } });
