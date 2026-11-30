@@ -79,7 +79,7 @@ describe("OrcaChild", () => {
     const [pi] = run.pi();
     expect(run.started).toEqual([pi.pid]);
     expect(pi.cwd).toBe(run.cwd);
-    expect(pi.files.toSorted()).toEqual(["a1.err", "a1.sh"]);
+    expect(pi.files.toSorted()).toEqual(["a1.err", "a1.pid", "a1.sh"]);
     expect(pi.env).toEqual({ PSTACK_PROBE: "it's $HOME", ORCA_PANE_KEY: "child-pane" });
     expect(alive(pi.pid)).toBe(false);
     expect(run.calls("close")).toEqual([["terminal", "close", "--terminal=term_child", "--json"]]);

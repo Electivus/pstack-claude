@@ -97,12 +97,12 @@ export class OrcaChild {
 
   constructor(command: string, args: string[], opts: OrcaOptions, prompt: string) {
     this.cli = opts.session.cli;
-    const files = { env: `${opts.files}.env`, prompt: `${opts.files}.prompt`, script: `${opts.files}.sh`, err: `${opts.files}.err` };
+    const files = { env: `${opts.files}.env`, prompt: `${opts.files}.prompt`, script: `${opts.files}.sh`, err: `${opts.files}.err`, pid: `${opts.files}.pid` };
     this.files = files;
     writeFileSync(files.env, envScript({ ...process.env, ...opts.env }, "ORCA_"), { mode: 0o600 });
     // Pi reads an argument that starts with @ as a file, even after --, and one that starts with / as a command.
     writeFileSync(files.prompt, /^[@/]/.test(prompt) ? ` ${prompt}` : prompt, { mode: 0o600 });
-    const launch = `. ${quote(files.env)} && rm -- ${quote(files.env)} && p=$(cat ${quote(files.prompt)}; printf x) && p=\${p%x} && rm -- ${quote(files.prompt)} && cd ${quote(opts.cwd)} && exec ${[command, ...args].map(quote).join(" ")} -- "$p" 2>>${quote(files.err)}\n`;
+    const launch = `echo $$ > ${quote(files.pid)} && . ${quote(files.env)} && rm -- ${quote(files.env)} && p=$(cat ${quote(files.prompt)}; printf x) && p=\${p%x} && rm -- ${quote(files.prompt)} && cd ${quote(opts.cwd)} && exec ${[command, ...args].map(quote).join(" ")} -- "$p" 2>>${quote(files.err)}\n`;
     writeFileSync(files.script, launch, { mode: 0o600 });
     const from = sizeOf(opts.transcript());
     const created = this.orca(createResult, ["terminal", "create", `--worktree=${selector(opts.session.worktree)}`, `--title=${opts.title}`, `--command=exec sh ${quote(files.script)}`]);
@@ -140,7 +140,7 @@ export class OrcaChild {
 
   signal(signal: NodeJS.Signals): void {
     if (this.terminalPid !== undefined) signalGroup(this.terminalPid, signal);
-    else this.removeFiles();
+    else this.stopLaunch();
   }
 
   private async drive(created: Promise<Static<typeof createResult>>, from: number, opts: OrcaOptions): Promise<ChildExit> {
@@ -172,19 +172,21 @@ export class OrcaChild {
       await this.close(opts.graceMs);
       return { exitCode: null, settled: this.settled, ...replyOf(entries), interruption: run?.interruption, stderr };
     } catch (e) {
+      // Orca can start the tab and still fail terminal create, as when it answers after the call gave up.
+      this.terminalPid ??= groupOf(this.stopLaunch());
       await this.close(opts.graceMs);
       return { exitCode: null, settled: false, finalText: replyOf(written()).finalText, errorMessage: orcaError(e), stderr: "" };
     } finally {
-      this.removeFiles();
+      this.stopLaunch();
     }
   }
 
-  private removeFiles(): void {
-    for (const file of Object.values(this.files)) {
-      try {
-        unlinkSync(file);
-      } catch {}
-    }
+  private stopLaunch(): string {
+    const { pid, ...launch } = this.files;
+    for (const file of Object.values(launch)) remove(file);
+    const launched = readText(pid).trim();
+    remove(pid);
+    return launched;
   }
 
   private stop(graceMs: number): void {
@@ -224,6 +226,22 @@ function readText(file: string): string {
     return readFileSync(file, "utf8");
   } catch {
     return "";
+  }
+}
+
+function remove(file: string): void {
+  try {
+    unlinkSync(file);
+  } catch {}
+}
+
+// On macOS Orca runs the launch script under login, which leads the tab's process group and is the processId Orca reports.
+function groupOf(pid: string): number | undefined {
+  if (!pid) return undefined;
+  try {
+    return Number.parseInt(execFileSync("ps", ["-o", "pgid=", "-p", pid], { encoding: "utf8" }), 10) || undefined;
+  } catch {
+    return undefined;
   }
 }
 
