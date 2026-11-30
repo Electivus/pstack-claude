@@ -486,8 +486,9 @@ describe("the pi agent host: t3 sheet line", () => {
     const id = pi.entries[0].data.agent.id;
     await pi.call("send_message", { to: id, message: "more" }, ctx);
     await waitFor(() => pi.entries.at(-1).data.status === "completed" && calls.some((c) => c.name === "t3_thread_send"));
-    expect(calls.find((c) => c.name === "t3_thread_send").args).toEqual({ threadId: "thread-1", message: "more", mode: "auto" });
-    expect(pi.entries.findLast((e) => e.data.status === "running").data).toMatchObject({ host: "t3", t3TaskId: "task-2" });
+    const { args } = calls.find((c) => c.name === "t3_thread_send");
+    expect(args).toEqual({ threadId: "thread-1", message: "more", mode: "auto", clientRequestId: expect.any(String) });
+    expect(pi.entries.findLast((e) => e.data.status === "running").data).toMatchObject({ host: "t3", t3TaskId: "task-2", t3RequestId: args.clientRequestId });
   });
 
   test("an agent whose first T3 launch failed starts in T3 Code on send_message", async () => {
@@ -753,6 +754,31 @@ describe("the pi agent host: t3 sheet line", () => {
       ["t3_thread_wait", "thread-1"],
     ]);
     expect(calls[0].args.title).toBe("in t3");
+  });
+
+  test("a restored T3 agent whose resume T3 Code had not answered is found again by its request id and cancelled", async () => {
+    const tasks = { "task-1": "completed" };
+    const sends = new Map();
+    const { calls } = fakeT3({
+      ...completing(),
+      // T3 Code answers a send whose clientRequestId it has seen with the task that send started. See sendToThread in T3 Code's apps/server/src/mcp/OrchestratorMcpService.ts.
+      t3_thread_send: ({ clientRequestId }) => {
+        if (sends.has(clientRequestId)) return reply(sends.get(clientRequestId));
+        const taskId = `task-${Object.keys(tasks).length + 1}`;
+        tasks[taskId] = "running";
+        sends.set(clientRequestId, { threadId: "thread-1", taskId, runId: `run-${taskId}`, delivery: "started" });
+        return sends.size === 1 ? new Promise(() => {}) : reply(sends.get(clientRequestId));
+      },
+      task_cancel: ({ taskId }) => ((tasks[taskId] = "cancelled"), reply({ taskId, status: "cancel_requested" })),
+      task_status: ({ taskId }) => reply({ status: tasks[taskId], summary: "the answer" }),
+    });
+    const { w, pi, ctx } = setup(t3Sheet);
+    await pi.call("agent", { description: "probe", prompt: "first" }, ctx);
+    await pi.call("send_message", { to: "probe", message: "more" }, ctx);
+    await waitFor(() => calls.some((c) => c.name === "t3_thread_send"));
+    const resumed = await restore(w, pi.entries);
+    await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
+    expect(tasks).toEqual({ "task-1": "completed", "task-2": "cancelled" });
   });
 
   test("a restored T3 agent whose task T3 Code has not cancelled stays unavailable, and the next look tries again", async () => {
