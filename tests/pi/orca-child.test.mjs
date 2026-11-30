@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,12 +39,13 @@ const kill = (pid) => {
 };
 const logged = (dir, name) => (existsSync(join(dir, name)) ? readEntries(join(dir, name)) : []);
 
-function launch(prompt, { script = {}, command = FAKE_PI, args = [], env = {}, cwdName = "work" } = {}) {
+function launch(prompt, { script = {}, command = FAKE_PI, args = [], env = {}, cwdName = "work", stalePid } = {}) {
   const root = scratchDir();
   const cwd = join(root, cwdName);
   const identity = { sessionDir: join(root, "agents"), sessionId: randomUUID() };
   mkdirSync(cwd);
   mkdirSync(identity.sessionDir);
+  if (stalePid) writeFileSync(join(identity.sessionDir, "a1.pid"), `${stalePid}\n`);
   writeFileSync(join(root, "script.json"), JSON.stringify({ pollMs: SETTLE_POLL_MS, ...script }));
   process.env.FAKE_ORCA_DIR = root;
   const started = [];
@@ -182,6 +183,18 @@ describe("OrcaChild", () => {
     const [{ pid }, { tool }] = run.pi();
     expect([alive(pid), alive(tool)]).toEqual([false, false]);
     expect(run.leftovers()).toEqual([]);
+  });
+
+  test("a terminal create that fails before the script starts leaves alone the process an earlier launch's pid file names", async () => {
+    const decoy = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
+    try {
+      const run = launch("x", { stalePid: decoy.pid, script: { fail: { "terminal create": "selector_not_found: no such worktree" } } });
+      const exit = await Promise.race([run.child.exited, Bun.sleep(5_000).then(() => "still waiting")]);
+      expect(exit).toMatchObject({ settled: false, errorMessage: "selector_not_found: no such worktree" });
+      expect(alive(decoy.pid)).toBe(true);
+    } finally {
+      kill(decoy.pid);
+    }
   });
 
   test("a run whose terminal close hangs still ends once the call gives up after 10 s", async () => {
