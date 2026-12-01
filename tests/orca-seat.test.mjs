@@ -44,10 +44,11 @@ if (group === "worktree") {
 if (sub === "worker-start") {
   if (s.start) reply(s.start.stdout, s.start.exit ?? 0);
   if (s.answer !== undefined) fs.writeFileSync(s.out, s.answer);
+  if (s.startDelayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.startDelayMs);
   ok({ dispatchId: "ctx_1", state: "ready" });
 }
 if (sub === "worker-stop") ok({ state: "stopped" });
-if (sub === "worker-release") ok({ state: "released" });
+if (sub === "worker-release") s.releaseFails ? bad("release refused") : ok({ state: "released" });
 if (sub === "worker-show") {
   const countFile = process.env.FAKE_RECORD + ".shows";
   const n = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8")) : 0;
@@ -254,6 +255,25 @@ posix("a start that fails after Orca opened the session releases it and reports 
   expect(after(release, "--environment")).toBe("local");
 });
 
+posix("a start whose outcome Orca does not know releases nothing and names its dispatch", () => {
+  const unknown = { ok: false, result: { dispatchId: "ctx_7", state: "outcome_unknown", lastError: "timed out" } };
+  const { run, log } = fixture({ start: { stdout: unknown, exit: 1 } });
+  const result = run("orca/codex");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker-start: timed out, dispatch ctx_7 left for inspection, log ${log}\n`);
+  expect(sub(result.calls, "worker-release")).toEqual([]);
+  expect(sub(result.calls, "worker-stop")).toEqual([]);
+});
+
+posix("a failed start whose release fails says so and names the dispatch", () => {
+  const failed = { ok: false, result: { dispatchId: "ctx_9", state: "failed", lastError: "unknown model id" } };
+  const { run, log } = fixture({ start: { stdout: failed, exit: 1 }, releaseFails: true });
+  const result = run("orca/codex");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker-start: unknown model id, dispatch ctx_9 left for inspection, release failed: release refused, log ${log}\n`);
+  expect(sub(result.calls, "worker-release")).toHaveLength(1);
+});
+
 posix("a worker that settles failed fails the seat", () => {
   const { run, log } = fixture({ shows: [{ state: "failed", stage: "settled" }] });
   const result = run("orca/codex");
@@ -262,21 +282,40 @@ posix("a worker that settles failed fails the seat", () => {
   expect(result.stdout).not.toContain("orca seat ok");
 });
 
-posix("a worker that succeeds and leaves --out empty fails the seat", () => {
-  const { run, log } = fixture({ answer: "" });
-  const result = run("orca/codex");
+for (const answer of ["", " \n\t\n"]) {
+  posix(`a worker that succeeds and leaves --out as ${JSON.stringify(answer)} fails the seat`, () => {
+    const { run, log } = fixture({ answer });
+    const result = run("orca/codex");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("left no answer");
+    expect(result.stderr).toContain(`log ${log}`);
+  });
+}
+
+const wait = "agent-trust-workspace (via hook)";
+const waiting = { state: "ready", stage: "input_accepted", waitingOnHuman: wait };
+
+posix("a confirmed wait on a person that outlasts the limit stops the worker once and fails the seat", () => {
+  const { run, log } = fixture({ shows: [waiting] });
+  const result = run("orca/codex", { extra: { ORCA_SEAT_WAIT_MS: "100" } });
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain("left no answer");
-  expect(result.stderr).toContain(`log ${log}`);
+  expect(result.stderr).toBe(`orca seat failed: worker waited on a person: ${wait}, dispatch ctx_1, log ${log}\n`);
+  expect(sub(result.calls, "worker-stop")).toHaveLength(1);
 });
 
-posix("a worker waiting on a person is logged and waited for", () => {
-  const { run, log, out } = fixture({
-    shows: [{ state: "ready", stage: "input_accepted", waitingOnHuman: true }, { state: "succeeded", stage: "settled" }],
-  });
-  const result = run("orca/codex");
-  expect(result.stdout).toBe(`orca seat ok: ${out}\n`);
-  expect(readFileSync(log, "utf8")).toContain("waitingOnHuman true");
+posix("a wait that clears before the limit resets the clock", () => {
+  const clear = { state: "ready", stage: "input_accepted" };
+  const shows = [waiting, waiting, clear, waiting, waiting, clear, { state: "succeeded", stage: "settled" }];
+  const result = fixture({ shows }).run("orca/codex", { extra: { ORCA_SEAT_WAIT_MS: "70" } });
+  expect(result.status).toBe(0);
+  expect(sub(result.calls, "worker-stop")).toEqual([]);
+});
+
+posix("waitingOnHuman unknown, absent, or false is not a wait", () => {
+  const shows = [{ state: "ready", waitingOnHuman: "unknown" }, { state: "ready" }, { state: "ready", waitingOnHuman: false }, { state: "ready", waitingOnHuman: "unknown" }, { state: "succeeded", stage: "settled" }];
+  const result = fixture({ shows }).run("orca/codex", { extra: { ORCA_SEAT_WAIT_MS: "1" } });
+  expect(result.status).toBe(0);
+  expect(sub(result.calls, "worker-stop")).toEqual([]);
 });
 
 posix("one worker-show failure is retried and three in a row fail the seat", () => {
@@ -286,7 +325,9 @@ posix("one worker-show failure is retried and three in a row fail the seat", () 
   const dead = fixture({ shows: [broken] }).run("orca/codex");
   expect(dead.status).toBe(1);
   expect(dead.stderr).toContain("worker-show failed 3 times");
+  expect(dead.stderr).toContain("dispatch ctx_1");
   expect(sub(dead.calls, "worker-show")).toHaveLength(3);
+  expect(sub(dead.calls, "worker-stop")).toHaveLength(1);
 });
 
 posix("SIGTERM after dispatch stops the worker once and exits 143", async () => {
@@ -300,6 +341,39 @@ posix("SIGTERM after dispatch stops the worker once and exits 143", async () => 
   expect(stops).toHaveLength(1);
   expect(after(stops[0], "--dispatch")).toBe("ctx_1");
   expect(after(stops[0], "--environment")).toBe("local");
+});
+
+posix("SIGTERM during worker-start stops the dispatch the receipt names, once, and exits 143", async () => {
+  const { start, calls } = fixture({ startDelayMs: 600, shows: [{ state: "ready", stage: "input_accepted" }] });
+  const child = start("orca/codex");
+  const code = new Promise((done) => child.on("exit", (status) => done(status)));
+  for (let i = 0; i < 200 && !sub(calls(), "worker-start").length; i++) await new Promise((r) => setTimeout(r, 10));
+  child.kill("SIGTERM");
+  expect(await code).toBe(143);
+  const stops = sub(calls(), "worker-stop");
+  expect(stops).toHaveLength(1);
+  expect(after(stops[0], "--dispatch")).toBe("ctx_1");
+});
+
+posix("a --cd that is not a directory exits 2 and calls no Orca", () => {
+  const { run, root } = fixture();
+  for (const cd of [join(root, "missing"), join(root, "prompt.md")]) {
+    const result = run("orca/codex", { omit: ["--cd"], flags: ["--cd", cd] });
+    expect(result.status).toBe(2);
+    expect(result.calls).toEqual([]);
+  }
+});
+
+posix("a --prompt that names <out>.spec or <out>.log exits 2, calls no Orca, and writes nothing", () => {
+  const { run, out, spec, log } = fixture();
+  for (const file of [spec, log]) {
+    writeFileSync(file, "prompt text");
+    const result = run("orca/codex", { omit: ["--prompt"], flags: ["--prompt", file] });
+    expect(result.status).toBe(2);
+    expect(result.calls).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe("prompt text");
+  }
+  expect(existsSync(out)).toBe(false);
 });
 
 posix("--out on the prompt file exits 2 and keeps the prompt", () => {
