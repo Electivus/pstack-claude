@@ -47,6 +47,7 @@ if (sub === "worker-start") {
   ok({ dispatchId: "ctx_1", state: "ready" });
 }
 if (sub === "worker-stop") ok({ state: "stopped" });
+if (sub === "worker-release") ok({ state: "released" });
 if (sub === "worker-show") {
   const countFile = process.env.FAKE_RECORD + ".shows";
   const n = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8")) : 0;
@@ -224,12 +225,33 @@ posix("an agent Orca does not list exits 127 and starts nothing", () => {
   expect(sub(result.calls, "worker-start")).toEqual([]);
 });
 
+posix("a worker stopped from outside fails the seat, though its stage never reads settled", () => {
+  const { run, log } = fixture({ shows: [{ state: "ready", stage: "input_accepted" }, { state: "stopping", stage: "input_accepted" }, { state: "stopped", stage: "process_stopped" }] });
+  const result = run("orca/codex");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker stopped, log ${log}\n`);
+  expect(sub(result.calls, "worker-show")).toHaveLength(3);
+});
+
 posix("a failed worker-start fails the seat and is not retried", () => {
   const { run, log } = fixture({ start: { stdout: { ok: false, error: { code: "x", message: "no room" } }, exit: 1 } });
   const result = run("orca/codex");
   expect(result.status).toBe(1);
   expect(result.stderr).toBe(`orca seat failed: worker-start: no room, log ${log}\n`);
   expect(sub(result.calls, "worker-start")).toHaveLength(1);
+  expect(sub(result.calls, "worker-release")).toEqual([]);
+});
+
+posix("a start that fails after Orca opened the session releases it and reports Orca's reason", () => {
+  const failed = { ok: false, result: { dispatchId: "ctx_9", state: "failed", failedStage: "dispatch_input", lastError: "unknown model id" } };
+  const { run, log } = fixture({ start: { stdout: failed, exit: 1 } });
+  const result = run("orca/codex/nope");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker-start: unknown model id, log ${log}\n`);
+  expect(sub(result.calls, "worker-start")).toHaveLength(1);
+  const [release] = sub(result.calls, "worker-release");
+  expect(after(release, "--dispatch")).toBe("ctx_9");
+  expect(after(release, "--environment")).toBe("local");
 });
 
 posix("a worker that settles failed fails the seat", () => {

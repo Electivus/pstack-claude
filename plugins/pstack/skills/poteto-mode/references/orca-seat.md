@@ -33,7 +33,7 @@ node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file>
 
 `<poteto-mode-dir>` is this skill's directory. `--out` is the file the seat's final answer lands in.
 
-3. When the run finishes, read `<out>`. Read `<out>.log` only on a failure. It holds every Orca reply the script read and one line per state change.
+3. When the run finishes, read `<out>`. Read `<out>.log` only on a failure. It holds one line per Orca call, with the whole reply of a call that failed, the seat's `dispatch` id, and one line per state change.
 
 `--out` must not name the prompt file. The script removes any earlier `<out>` before the run, so an old answer never passes for this one. It writes the prompt and a short trailer to `<out>.spec` and hands that to Orca. The trailer names `<out>` as the answer file and asks for a `worker_done` report.
 
@@ -45,7 +45,7 @@ The log's `dispatch` line names the seat's Orca dispatch. Its transcript is `orc
 
 ## Effort
 
-Resolve the level as for an `Agent` seat, then append a space and `@<level>` to the seat argument, but only when the seat names a model. A seat with no model runs at the model and effort the agent is configured for, so pass it bare even when the sheet has a `default effort` line. Antigravity model slugs can carry their level as a suffix, so read the slug `agy models` lists before adding `@<level>`.
+Resolve the level as for an `Agent` seat, then append a space and `@<level>` to the seat argument, but only when the seat names a model. A seat with no model runs at the model and effort the agent is configured for, so pass it bare even when the sheet has a `default effort` line. `agy models` lists each Antigravity model once per level, with the level as a suffix. Drop the suffix and pass `@<level>`, or keep the suffix and pass no level.
 
 ## Permissions
 
@@ -61,7 +61,9 @@ Orca starts the worker the way the operator's setting for new agent tabs says, a
 
 A non-zero exit is a dispatch failure. The script prints `orca seat failed: <reason>, log <out>.log` to stderr and exits 1. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
 
-The script never retries `worker-start`. It polls `worker-show` until the worker's stage is `settled`, retries a poll that fails, and fails the seat after three in a row. On SIGINT or SIGTERM it runs `worker-stop` for the dispatch once and exits 130 or 143.
+The script never retries `worker-start`. When a start fails after Orca opened the worker's session, as an unknown model does, the script releases that session with `worker-release` and fails with Orca's reason. It then polls `worker-show` while the worker's state is one Orca can still leave: `starting`, `ready`, `start_unknown`, `stopping`, or `stop_unknown`. `succeeded` passes, and any other state, such as `failed`, `stopped`, or `abandoned`, fails the seat. A poll that fails is retried, and three in a row fail the seat. On SIGINT or SIGTERM the script runs `worker-stop` for the dispatch once and exits 130 or 143.
+
+Inside an Orca session, Orca mails an `escalation` to the parent chat for a start that failed. The script has already released that session and reported the failure, so do not retry the start from the mail.
 
 ## Review gates
 
