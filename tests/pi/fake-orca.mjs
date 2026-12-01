@@ -10,6 +10,7 @@ const script = existsSync(join(dir, "script.json")) ? JSON.parse(readFileSync(jo
 const value = (name) => argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const answer = async (result) => {
   if (script.slow?.[command]) await new Promise((resolve) => setTimeout(resolve, script.slow[command]));
+  if (script.failAfter?.[command]) fail(script.failAfter[command]);
   console.log(JSON.stringify({ id: "1", ok: true, result }, null, 2));
 };
 const fail = (message, code = "runtime_error") => {
@@ -28,7 +29,9 @@ if (script.garbage?.[command]) {
 }
 
 if (command === "terminal create") {
-  const terminal = spawn("sh", ["-c", value("command")], { detached: true, stdio: "ignore", env: { PATH: process.env.PATH, ORCA_PANE_KEY: "child-pane" } });
+  // Orca's macOS app runs the command in a child of login, which leads the tab's process group.
+  const shell = script.login ? ["-c", 'sh -c "$0"; :', value("command")] : ["-c", value("command")];
+  const terminal = spawn("sh", shell, { detached: true, stdio: "ignore", env: { PATH: process.env.PATH, ORCA_PANE_KEY: "child-pane" } });
   terminal.unref();
   answer({ terminal: { handle: "term_child", processId: terminal.pid } });
 } else if (command === "terminal send") {

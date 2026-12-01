@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,18 +31,21 @@ afterEach(() => {
 });
 
 const kill = (pid) => {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {}
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {}
+  }
 };
 const logged = (dir, name) => (existsSync(join(dir, name)) ? readEntries(join(dir, name)) : []);
 
-function launch(prompt, { script = {}, command = FAKE_PI, args = [], env = {}, cwdName = "work" } = {}) {
+function launch(prompt, { script = {}, command = FAKE_PI, args = [], env = {}, cwdName = "work", stalePid } = {}) {
   const root = scratchDir();
   const cwd = join(root, cwdName);
   const identity = { sessionDir: join(root, "agents"), sessionId: randomUUID() };
   mkdirSync(cwd);
   mkdirSync(identity.sessionDir);
+  if (stalePid) writeFileSync(join(identity.sessionDir, "a1.pid"), `${stalePid}\n`);
   writeFileSync(join(root, "script.json"), JSON.stringify({ pollMs: SETTLE_POLL_MS, ...script }));
   process.env.FAKE_ORCA_DIR = root;
   const started = [];
@@ -77,7 +80,7 @@ describe("OrcaChild", () => {
     const [pi] = run.pi();
     expect(run.started).toEqual([pi.pid]);
     expect(pi.cwd).toBe(run.cwd);
-    expect(pi.files.toSorted()).toEqual(["a1.err", "a1.sh"]);
+    expect(pi.files.toSorted()).toEqual(["a1.err", "a1.pid", "a1.sh"]);
     expect(pi.env).toEqual({ PSTACK_PROBE: "it's $HOME", ORCA_PANE_KEY: "child-pane" });
     expect(alive(pi.pid)).toBe(false);
     expect(run.calls("close")).toEqual([["terminal", "close", "--terminal=term_child", "--json"]]);
@@ -172,6 +175,27 @@ describe("OrcaChild", () => {
     expect(run.started).toEqual([]);
     expect(run.leftovers()).toEqual([]);
   }, 20_000);
+
+  test("a terminal create that fails after Orca started the tab, as one answering after its 10 s timeout does, ends the tab's pi before the run fails", async () => {
+    const run = launch("x", { script: { login: true, hang: true, slow: { "terminal create": 1000 }, failAfter: { "terminal create": "lost" } } });
+    expect(await run.child.exited).toMatchObject({ settled: false, errorMessage: "lost" });
+    expect(run.pi()).toHaveLength(2);
+    const [{ pid }, { tool }] = run.pi();
+    expect([alive(pid), alive(tool)]).toEqual([false, false]);
+    expect(run.leftovers()).toEqual([]);
+  });
+
+  test("a terminal create that fails before the script starts leaves alone the process an earlier launch's pid file names", async () => {
+    const decoy = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
+    try {
+      const run = launch("x", { stalePid: decoy.pid, script: { fail: { "terminal create": "selector_not_found: no such worktree" } } });
+      const exit = await Promise.race([run.child.exited, Bun.sleep(5_000).then(() => "still waiting")]);
+      expect(exit).toMatchObject({ settled: false, errorMessage: "selector_not_found: no such worktree" });
+      expect(alive(decoy.pid)).toBe(true);
+    } finally {
+      kill(decoy.pid);
+    }
+  });
 
   test("a run whose terminal close hangs still ends once the call gives up after 10 s", async () => {
     const run = launch("x", { script: { delay: { "terminal close": 60_000 } } });
