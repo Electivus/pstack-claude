@@ -1,0 +1,5 @@
+scripts:
+  setup: |
+    bun install --frozen-lockfile
+    bun install --frozen-lockfile --cwd plugins
+setupAgentStartupPolicy: wait-for-setup
