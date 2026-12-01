@@ -33,15 +33,15 @@ node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file>
 
 `<poteto-mode-dir>` is this skill's directory. `--out` is the file the seat's final answer lands in.
 
-3. When the run finishes, read `<out>`. Read `<out>.log` only on a failure. It holds one line per Orca call except a `worker-show` that succeeded, the whole reply of a call that failed, the `dispatch` line, and one line per state change.
+3. When the run finishes, read `<out>`. Read `<out>.log` on a failure, or for its `dispatch` line when a skill needs the transcript. The log holds one line per Orca call except a `worker-show` that succeeded, the whole reply of a call that failed, the `dispatch` line, and one line per state change. The script starts the log fresh on each run, so it has one `dispatch` line.
 
-`--out` must not name the prompt file. The script removes any earlier `<out>` before the run, so an old answer never passes for this one. It writes the prompt and a short trailer to `<out>.spec` and hands that to Orca. The trailer names `<out>` as the answer file and asks for a `worker_done` report.
+`--out`, `<out>.spec`, and `<out>.log` must not be the prompt file. The script compares real paths, so a symlink, or `/tmp/x` against `/private/tmp/x`, does not get past the check. An `<out>` that already exists must be a regular file. The script removes any earlier `<out>` before the run, so an old answer never passes for this one. It writes the prompt and a short trailer to `<out>.spec` and hands that to Orca. The trailer names `<out>` as the answer file and asks for a `worker_done` report.
 
-The script exits 0 and prints `orca seat ok: <out>` when the worker settled as succeeded and `<out>` holds an answer. A worker that succeeds and leaves `<out>` missing or empty counts as a failure.
+The script exits 0 and prints `orca seat ok: <out>` when the worker settled as succeeded and `<out>` holds an answer. A worker that succeeds and leaves `<out>` missing, blank, or not a regular file counts as a failure.
 
 Inside an Orca session, Orca also mails the seat's `worker_done` to the parent chat. That mail repeats the result. The answer is `<out>`. A `question` mail from a seat is answered as Orca's orchestration guide says.
 
-The log's `dispatch` line names the seat's Orca dispatch. Read it after a success too, for the transcript. The transcript command is `orca orchestration worker-read --environment local --dispatch <id> --source transcript`. A long transcript comes in pages through the cursor each page returns. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
+The log's `dispatch` line names the seat's Orca dispatch. Read it after a success too, for the transcript. The transcript command is `"${ORCA_CLI_COMMAND:-orca}" orchestration worker-read --environment local --dispatch <id> --source transcript`, which runs the CLI the script used. A long transcript comes in pages through the cursor each page returns. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
 
 ## Effort
 
@@ -55,15 +55,41 @@ A seat that writes code gets its own worktree, created by the parent with `git w
 
 Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
 
-Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string of the form `<reason> (via <source>)`. The values `unknown`, which means Orca never looked, and absent are not waits. A confirmed wait that lasts longer than `ORCA_SEAT_WAIT_MS` (default 120000) stops the worker once and fails the seat with `worker waited on a person: <the string>`. A wait that clears before the limit resets the clock.
+Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string of the form `<reason> (via <source>)`. That confirmed wait starts a clock. The value `unknown` means Orca did not look, so it leaves the clock as it is. An absent `waitingOnHuman` means Orca looked and found no wait, and only that clears the clock. When the clock runs longer than `ORCA_SEAT_WAIT_MS` (default 120000), the script stops the worker and fails the seat with `worker waited on a person: <the latest confirmed string>`.
 
 ## Failure
 
-A non-zero exit is a dispatch failure. The script prints `orca seat failed: <reason>, log <out>.log` to stderr and exits 1. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
+A non-zero exit is a dispatch failure. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
 
-The script never retries `worker-start`. When Orca confirms a start as failed, as it does for an unknown model, the script releases that session with `worker-release` and fails with Orca's reason. When a start's outcome is unknown, the script releases nothing and fails with `orca seat failed: worker-start: <reason>, dispatch <id> left for inspection, log <out>.log`. A release that fails is reported the same way. The caller reconciles that dispatch before it starts a replacement. The script polls `worker-show` while the worker's state is one Orca can still leave: `starting`, `ready`, `start_unknown`, `stopping`, or `stop_unknown`. `succeeded` passes, and any other state, such as `failed`, `stopped`, or `abandoned`, fails the seat. A poll that fails is retried. Three in a row run `worker-stop` once and fail the seat, naming the dispatch. On SIGINT or SIGTERM, including one that arrives during `worker-start`, the script runs `worker-stop` for the dispatch once and exits 130 or 143.
+Any other failure prints one line to stderr. It exits 1, or 130 for SIGINT and 143 for SIGTERM. The line takes one of these forms.
 
-Inside an Orca session, Orca mails an `escalation` to the parent chat for a start that failed. For a confirmed failure the script has already released that session and reported it, so do not retry the start from the mail. For an unknown outcome, inspect the dispatch the failure line names first.
+```text
+orca seat failed: <reason>, log <out>.log
+orca seat failed: <reason>, dispatch <id>, log <out>.log
+orca seat failed: <reason>, dispatch <id> left for inspection, log <out>.log
+orca seat failed: <reason>, dispatch <id>, stop not confirmed: <state or error>; inspect it before starting a replacement, log <out>.log
+orca seat failed: <reason>, dispatch <id>, release not confirmed: <state or error>; inspect it before starting a replacement, log <out>.log
+```
+
+The first form means Orca named no dispatch. Every failure after Orca names one carries the dispatch and says what the script did with it. A bare dispatch means the script stopped or released the worker and Orca confirmed it. A stop is confirmed when `worker-stop` succeeds. A release is confirmed when `worker-release` reports `released` or `already_released`. Orca also exits 0 for `retained` and `release_pending`, and the script reports those as not confirmed.
+
+The script never retries `worker-start`. It polls `worker-show` while the worker's state is `starting`, `ready`, or `stopping`. `succeeded` passes when `<out>` holds an answer. Each other ending does one thing to the worker.
+
+- A start that Orca confirms as `failed`, as it does for an unknown model, is released.
+- A start that fails in any other state, such as `outcome_unknown`, is left for inspection.
+- A worker polled as `failed` is released, and the reason carries Orca's `lastError`. Orca can acknowledge a start and report it failed later with its terminal still open.
+- A worker polled as `stopped` or `abandoned`, or in a state the script does not know, is left for inspection.
+- A worker polled as `stop_unknown` or `start_unknown` is left for inspection. Someone else's stop or start is unresolved, and more polls do not resolve it.
+- A worker that succeeds with no answer is left for inspection.
+- Three failed `worker-show` reads in a row stop the worker.
+- A confirmed wait on a person past the limit stops the worker.
+- SIGINT and SIGTERM stop the worker when the script knows its dispatch.
+
+When the line says `left for inspection` or `not confirmed`, inspect that dispatch with `"${ORCA_CLI_COMMAND:-orca}" orchestration worker-show --environment local --dispatch <id>` before you start a replacement. The first seat may still be writing.
+
+The script takes the dispatch from any `worker-start` receipt and handles a signal that came during the start before it reads the rest of the receipt. A signal during the start therefore stops the dispatch the receipt names. A signal sent to the whole process group, as Ctrl-C in a terminal sends, also reaches the `orca` child. It can kill that child before the child prints its receipt. The script then knows no dispatch, and `"${ORCA_CLI_COMMAND:-orca}" orchestration worker-list --environment local` shows the worker.
+
+Inside an Orca session, Orca mails an `escalation` to the parent chat for a start that failed. Do not retry the start from the mail. Read the seat's failure line first. A bare dispatch means Orca confirmed the release. Otherwise, inspect the dispatch it names.
 
 ## Review gates
 
@@ -84,7 +110,7 @@ When the seat fails to dispatch, run the verifier as an `Agent` subagent that di
 
 ## Requirements
 
-- The Orca app is running, `orca` resolves on PATH or through `ORCA_CLI_COMMAND`, and `orca agent installed` lists the agent.
+- The Orca app is running, `orca` resolves on PATH or through `ORCA_CLI_COMMAND`, and `"${ORCA_CLI_COMMAND:-orca}" agent installed --environment local` lists the agent.
 - Model slugs come from each agent's CLI: `codex debug models`, `agy models`, `grok models`.
 - Orca seats are verified on macOS with Orca 1.4.284, from an Orca chat and from a shell with no Orca variables set.
 - `worker-start` needs Orca to resolve a coordinator for the caller. Where it cannot, the start fails and the seat reports Orca's reason.
