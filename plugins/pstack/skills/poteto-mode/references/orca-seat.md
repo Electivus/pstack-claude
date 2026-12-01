@@ -18,7 +18,7 @@ Examples are `orca/codex/gpt-6.2-sol @medium`, `orca/antigravity/gemini-4-neon`,
 
 ## Families
 
-An Orca seat's family goes by its model, not by Orca. `orca/codex` is the Codex family, the same family as a `codex` seat. `orca/claude/...` is a Claude family and is not a cross-family seat. With no model, the family is the agent's own: Codex, Gemini for `antigravity`, or Grok. Antigravity also lists Claude models, so read the model name.
+An Orca seat's family goes by its model, not by Orca. `orca/codex` is the Codex family, the same family as a `codex` seat. `orca/claude/...` is a Claude family and is not a cross-family seat. With no model, the family is the agent's own only for a single-family agent, which is `codex`, `grok`, or `claude`. `antigravity` and `pi` serve several families, so a bare `orca/antigravity` runs whatever model the agent is configured for and does not count as a seat from another family. Name the model to count it.
 
 Wherever [codex-seat.md](codex-seat.md) and the skills say "the first Codex seat" of the `arena cross-judge pool` line, an Orca seat from another family than the parent counts the same way. The rules there for second opinions, independent verifiers, arena, and the Eval playbook hold for it.
 
@@ -33,7 +33,7 @@ node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file>
 
 `<poteto-mode-dir>` is this skill's directory. `--out` is the file the seat's final answer lands in.
 
-3. When the run finishes, read `<out>`. Read `<out>.log` only on a failure. It holds one line per Orca call, with the whole reply of a call that failed, the seat's `dispatch` id, and one line per state change.
+3. When the run finishes, read `<out>`. Read `<out>.log` only on a failure. It holds one line per Orca call except a `worker-show` that succeeded, the whole reply of a call that failed, the `dispatch` line, and one line per state change.
 
 `--out` must not name the prompt file. The script removes any earlier `<out>` before the run, so an old answer never passes for this one. It writes the prompt and a short trailer to `<out>.spec` and hands that to Orca. The trailer names `<out>` as the answer file and asks for a `worker_done` report.
 
@@ -41,7 +41,7 @@ The script exits 0 and prints `orca seat ok: <out>` when the worker settled as s
 
 Inside an Orca session, Orca also mails the seat's `worker_done` to the parent chat. That mail repeats the result. The answer is `<out>`. A `question` mail from a seat is answered as Orca's orchestration guide says.
 
-The log's `dispatch` line names the seat's Orca dispatch. Its transcript is `orca orchestration worker-read --environment local --dispatch <id>`. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
+The log's `dispatch` line names the seat's Orca dispatch. Read it after a success too, for the transcript. The transcript command is `orca orchestration worker-read --environment local --dispatch <id> --source transcript`. A long transcript comes in pages through the cursor each page returns. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
 
 ## Effort
 
@@ -49,21 +49,21 @@ Resolve the level as for an `Agent` seat, then append a space and `@<level>` to 
 
 ## Permissions
 
-There is no sandbox. The worker runs with the permissions Orca gives that agent's chats, so read-only is an instruction and not a boundary. By default the spec tells the seat to create or change no file but `<out>`. `--write` drops that sentence. The script has no `--network` or `--add-dir` flag, and an unknown flag exits 2.
+The script sets no sandbox. The worker runs with whatever permissions, sandbox, network access, and credentials that agent has under Orca, so read-only is an instruction and not a boundary. By default the spec tells the seat to create or change no file but `<out>`. `--write` drops that sentence. The script has no `--network` or `--add-dir` flag, and an unknown flag exits 2.
 
 A seat that writes code gets its own worktree, created by the parent with `git worktree add` and passed as `--cd`. Orca already knows the worktrees of a registered repository. The script asks Orca for `--cd`, then for the git top level of `--cd`, then for the git top level of its own working directory, and starts the worker in the first one Orca knows. When that is not `--cd` itself, the spec tells the seat to work in `--cd`. When Orca knows none, the seat fails.
 
 Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
 
-Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman`, and the script keeps waiting.
+Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string such as `agent-trust-workspace (via hook)`. The values `unknown`, which means Orca never looked, and absent are not waits. A confirmed wait that lasts longer than `ORCA_SEAT_WAIT_MS` (default 120000) stops the worker once and fails the seat with `worker waited on a person: <the string>`. A wait that clears before the limit resets the clock.
 
 ## Failure
 
 A non-zero exit is a dispatch failure. The script prints `orca seat failed: <reason>, log <out>.log` to stderr and exits 1. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
 
-The script never retries `worker-start`. When a start fails after Orca opened the worker's session, as an unknown model does, the script releases that session with `worker-release` and fails with Orca's reason. It then polls `worker-show` while the worker's state is one Orca can still leave: `starting`, `ready`, `start_unknown`, `stopping`, or `stop_unknown`. `succeeded` passes, and any other state, such as `failed`, `stopped`, or `abandoned`, fails the seat. A poll that fails is retried, and three in a row fail the seat. On SIGINT or SIGTERM the script runs `worker-stop` for the dispatch once and exits 130 or 143.
+The script never retries `worker-start`. When Orca confirms a start as failed, as it does for an unknown model, the script releases that session with `worker-release` and fails with Orca's reason. When a start's outcome is unknown, the script releases nothing and fails with `orca seat failed: worker-start: <reason>, dispatch <id> left for inspection, log <out>.log`. A release that fails is reported the same way. The caller reconciles that dispatch before it starts a replacement. The script polls `worker-show` while the worker's state is one Orca can still leave: `starting`, `ready`, `start_unknown`, `stopping`, or `stop_unknown`. `succeeded` passes, and any other state, such as `failed`, `stopped`, or `abandoned`, fails the seat. A poll that fails is retried. Three in a row run `worker-stop` once and fail the seat, naming the dispatch. On SIGINT or SIGTERM, including one that arrives during `worker-start`, the script runs `worker-stop` for the dispatch once and exits 130 or 143.
 
-Inside an Orca session, Orca mails an `escalation` to the parent chat for a start that failed. The script has already released that session and reported the failure, so do not retry the start from the mail.
+Inside an Orca session, Orca mails an `escalation` to the parent chat for a start that failed. For a confirmed failure the script has already released that session and reported it, so do not retry the start from the mail. For an unknown outcome, inspect the dispatch the failure line names first.
 
 ## Review gates
 
@@ -74,11 +74,11 @@ An Orca seat that did not write the change counts as an independent reviewer for
 A verifier runs the change the way a user would. On an Orca seat that changes four things.
 
 - You create the verifier's worktree at the PR head and point `--cd` at it. The seat can write there, so install dependencies and download CI logs into it before dispatch unless the seat can run them.
-- Run the seat with `--write`. It needs no `--network` flag, since nothing blocks the network.
+- Run the seat with `--write`. The script has no `--network` flag. A verifier's commands inherit the worker's network access and credentials, so check that the worker has the network and a signed-in `gh` before relying on either.
 - Name the driver skill in the kickoff by its absolute path, since the seat does not load Claude Code skills.
 - The seat returns `PASS`, `PASS+NOTES`, or `FAIL` as text. You post it on the PR verbatim, labelled with the seat, and record the head SHA it ran.
 
-The seat runs with the operator's credentials, and `gh` inside it is signed in as the operator. Keep the default split. The seat returns its verdict as text, and the parent posts it and lands the change.
+The seat runs with whatever credentials its agent has under Orca. Keep the default split. The seat returns its verdict as text, and the parent posts it and lands the change.
 
 When the seat fails to dispatch, run the verifier as an `Agent` subagent that did not write the change, and say so in the reply.
 
@@ -86,4 +86,5 @@ When the seat fails to dispatch, run the verifier as an `Agent` subagent that di
 
 - The Orca app is running, `orca` resolves on PATH or through `ORCA_CLI_COMMAND`, and `orca agent installed` lists the agent.
 - Model slugs come from each agent's CLI: `codex debug models`, `agy models`, `grok models`.
-- Orca seats are verified on macOS with Orca 1.4.284.
+- Orca seats are verified on macOS with Orca 1.4.284, from an Orca chat.
+- `worker-start` needs Orca to resolve a coordinator for the caller. Where it cannot, the start fails and the seat reports Orca's reason.
