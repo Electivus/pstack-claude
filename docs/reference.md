@@ -214,7 +214,7 @@ Invoke [setup-pstack](../plugins/pstack/skills/setup-pstack/SKILL.md) to choose 
 
 For design comparisons and reviews, choose distinct models available to your runtime. The default panel uses different Claude models.
 
-On Claude Code, a sheet value of `codex` or `codex/<model>`, with an optional `@<level>` after a space, runs that seat on the Codex CLI, so a role can get a model from outside the Claude family. It is opt-in, needs `codex` on PATH and signed in, and is verified on macOS only. See [Codex seats](../plugins/pstack/skills/poteto-mode/references/codex-seat.md).
+On Claude Code, a sheet value of `codex` or `codex/<model>`, with an optional `@<level>` after a space, runs that seat on the Codex CLI, so a role can get a model from outside the Claude family. It is opt-in, needs `codex` on PATH and signed in, and is verified on macOS only. A value of `orca/<agent>[/<model>]` runs the seat as an Orca worker, so a role can get Codex, Gemini, Grok, or Claude through Orca. It is opt-in, needs the Orca app running and `orca agent installed` listing the agent, and is verified on macOS only. See [Codex seats](../plugins/pstack/skills/poteto-mode/references/codex-seat.md) and [Orca seats](../plugins/pstack/skills/poteto-mode/references/orca-seat.md).
 
 Install dependencies for the workflows you use:
 

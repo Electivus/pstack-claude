@@ -1,0 +1,87 @@
+# Orca seats
+
+This file is port-only and applies to Claude Code only. Every runtime's build ships this directory, so other runtimes ignore it.
+
+An Orca seat runs a role as an Orca worker instead of the `Agent` tool. It gives Claude Code a real model from another family, such as Codex, Gemini through the `antigravity` agent, or Grok, and can also run Claude itself. It sits beside the [Codex seat](codex-seat.md), which needs no Orca, and keeps the same dispatch contract.
+
+## Sheet syntax
+
+An Orca seat is a value in the Claude Code override sheet `pstack-models.md`, as a role's value or as one entry of a panel list.
+
+- `orca/<agent>` runs the model that agent is configured for. `<agent>` is an Orca agent id matching `[a-z0-9][a-z0-9-]*`, such as `codex`, `antigravity`, `grok`, `claude`, or `pi`.
+- `orca/<agent>/<model>` runs that model. `<model>` matches `[a-z0-9][a-z0-9._/-]*` and reaches Orca untouched. Pi takes `provider/id`, so a slash is legal.
+- Optionally, `@<level>` after a space sets the reasoning effort. The level is `low`, `medium`, `high`, `xhigh`, or `max`. Orca refuses a level without a model, so the script exits 2 for `orca/codex @high`.
+
+Examples are `orca/codex/gpt-6.2-sol @medium`, `orca/antigravity/gemini-4-neon`, `orca/grok/grok-4.7 @high`, and `orca/claude/opus`.
+
+`scripts/orca-seat.mjs` owns this syntax. Any other value exits 2 with one line on stderr and runs nothing. An Orca seat is opt-in. No default line names one.
+
+## Families
+
+An Orca seat's family goes by its model, not by Orca. `orca/codex` is the Codex family, the same family as a `codex` seat. `orca/claude/...` is a Claude family and is not a cross-family seat. With no model, the family is the agent's own: Codex, Gemini for `antigravity`, or Grok. Antigravity also lists Claude models, so read the model name.
+
+Wherever [codex-seat.md](codex-seat.md) and the skills say "the first Codex seat" of the `arena cross-judge pool` line, an Orca seat from another family than the parent counts the same way. The rules there for second opinions, independent verifiers, arena, and the Eval playbook hold for it.
+
+## Dispatch
+
+1. Write the kickoff an `Agent` seat would get to a file in the seat's scratch directory. Its first line still names `worker.md`.
+2. Run the script with the Bash tool and `run_in_background: true`, in the same message as the other seats.
+
+```shell
+node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file> --out <file> [--write]
+```
+
+`<poteto-mode-dir>` is this skill's directory. `--out` is the file the seat's final answer lands in.
+
+3. When the run finishes, read `<out>`. Read `<out>.log` only on a failure. It holds every Orca reply the script read and one line per state change.
+
+`--out` must not name the prompt file. The script removes any earlier `<out>` before the run, so an old answer never passes for this one. It writes the prompt and a short trailer to `<out>.spec` and hands that to Orca. The trailer names `<out>` as the answer file and asks for a `worker_done` report.
+
+The script exits 0 and prints `orca seat ok: <out>` when the worker settled as succeeded and `<out>` holds an answer. A worker that succeeds and leaves `<out>` missing or empty counts as a failure.
+
+Inside an Orca session, Orca also mails the seat's `worker_done` to the parent chat. That mail repeats the result. The answer is `<out>`. A `question` mail from a seat is answered as Orca's orchestration guide says.
+
+The log's `dispatch` line names the seat's Orca dispatch. Its transcript is `orca orchestration worker-read --environment local --dispatch <id>`. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
+
+## Effort
+
+Resolve the level as for an `Agent` seat, then append a space and `@<level>` to the seat argument, but only when the seat names a model. A seat with no model runs at the model and effort the agent is configured for, so pass it bare even when the sheet has a `default effort` line. Antigravity model slugs can carry their level, as in `gemini-4-neon-high`.
+
+## Permissions
+
+There is no sandbox. The worker runs with the permissions Orca gives that agent's chats, so read-only is an instruction and not a boundary. By default the spec tells the seat to create or change no file but `<out>`. `--write` drops that sentence. The script has no `--network` or `--add-dir` flag, and an unknown flag exits 2.
+
+A seat that writes code gets its own worktree, created by the parent with `git worktree add` and passed as `--cd`. Orca already knows the worktrees of a registered repository. The script asks Orca for `--cd`, then for the git top level of `--cd`, then for the git top level of its own working directory, and starts the worker in the first one Orca knows. When that is not `--cd` itself, the spec tells the seat to work in `--cd`. When Orca knows none, the seat fails.
+
+Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
+
+Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman`, and the script keeps waiting.
+
+## Failure
+
+A non-zero exit is a dispatch failure. The script prints `orca seat failed: <reason>, log <out>.log` to stderr and exits 1. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
+
+The script never retries `worker-start`. It polls `worker-show` until the worker's stage is `settled`, retries a poll that fails, and fails the seat after three in a row. On SIGINT or SIGTERM it runs `worker-stop` for the dispatch once and exits 130 or 143.
+
+## Review gates
+
+An Orca seat that did not write the change counts as an independent reviewer for a review gate.
+
+## Verifiers
+
+A verifier runs the change the way a user would. On an Orca seat that changes four things.
+
+- You create the verifier's worktree at the PR head and point `--cd` at it. The seat can write there, so install dependencies and download CI logs into it before dispatch unless the seat can run them.
+- Run the seat with `--write`. It needs no `--network` flag, since nothing blocks the network.
+- Name the driver skill in the kickoff by its absolute path, since the seat does not load Claude Code skills.
+- The seat returns `PASS`, `PASS+NOTES`, or `FAIL` as text. You post it on the PR verbatim, labelled with the seat, and record the head SHA it ran.
+
+The seat runs with the operator's credentials, and `gh` inside it is signed in as the operator. Keep the default split. The seat returns its verdict as text, and the parent posts it and lands the change.
+
+When the seat fails to dispatch, run the verifier as an `Agent` subagent that did not write the change, and say so in the reply.
+
+## Requirements
+
+- The Orca app is running, `orca` resolves on PATH or through `ORCA_CLI_COMMAND`, and `orca agent installed` lists the agent.
+- Model slugs come from each agent's CLI: `codex debug models`, `agy models`, `grok models`.
+- Orca seats are verified on macOS with Orca 1.4.284.

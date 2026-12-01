@@ -16,7 +16,7 @@ A Codex seat is a value in the Claude Code override sheet `pstack-models.md`, as
 
 ## Families
 
-A Codex seat is a family of its own, different from every Claude model.
+A Codex seat is a family of its own, different from every Claude model. An `orca/codex` seat is the same family and runs through Orca, as [orca-seat.md](orca-seat.md) describes.
 
 Some skills ask for a model from another family and name no role line. Examples are the second opinion in **poteto-mode** and the trail review in **show-me-your-work**. For those, use the first Codex seat in the `arena cross-judge pool` line. With none there, pick as before.
 
