@@ -12,7 +12,7 @@ An Orca seat is a value in the Claude Code override sheet `pstack-models.md`, as
 - `orca/<agent>/<model>` runs that model. `<model>` matches `[a-z0-9][a-z0-9._/-]*` and reaches Orca untouched. Pi takes `provider/id`, so a slash is legal.
 - Optionally, `@<level>` after a space sets the reasoning effort. The level is `low`, `medium`, `high`, `xhigh`, or `max`. Orca refuses a level without a model, so the script exits 2 for `orca/codex @high`.
 
-Examples are `orca/codex/gpt-6.2-sol @medium`, `orca/antigravity/gemini-4-neon`, `orca/grok/grok-4.7 @high`, and `orca/claude/opus`.
+Examples are `orca/codex/gpt-6.2-sol @medium`, `orca/antigravity/gemini-4-neon`, `orca/grok/<slug> @high`, and `orca/claude/opus`.
 
 `scripts/orca-seat.mjs` owns this syntax. Any other value exits 2 with one line on stderr and runs nothing. An Orca seat is opt-in. No default line names one.
 
@@ -45,7 +45,7 @@ The log's `dispatch` line names the seat's Orca dispatch. Its transcript is `orc
 
 ## Effort
 
-Resolve the level as for an `Agent` seat, then append a space and `@<level>` to the seat argument, but only when the seat names a model. A seat with no model runs at the model and effort the agent is configured for, so pass it bare even when the sheet has a `default effort` line. Antigravity model slugs can carry their level, as in `gemini-4-neon-high`.
+Resolve the level as for an `Agent` seat, then append a space and `@<level>` to the seat argument, but only when the seat names a model. A seat with no model runs at the model and effort the agent is configured for, so pass it bare even when the sheet has a `default effort` line. Antigravity model slugs can carry their level as a suffix, so read the slug `agy models` lists before adding `@<level>`.
 
 ## Permissions
 
