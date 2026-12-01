@@ -88,6 +88,8 @@ If you touched `plugins/pstack/hooks/`, `minimax-tools.md`, or the plugin's mani
 
 If you touched `plugins/pstack/rules/`, `vscode-local-tools.md`, or the plugin's manifests, `bun test tests/vscode-local.test.mjs` checks the VS Code Local rule and mapping. CI cannot show that VS Code attaches the rule to a Local request, so repeat the live check in the [VS Code reference](docs/reference.md#vs-code) before a release that changes the rule.
 
+If you touched `docs/guide/`, a skill or playbook the guide names, or `plugins/pstack/models.json`, run `PSTACK_GUIDE_ORCA=1 bun test tests/guide-facts.test.mjs` with Orca installed. CI runs the same file without the variable, which checks skill names, links, counts, and model defaults against the tree. The variable adds the check that every `orca` command and flag the guide shows exists in the installed Orca CLI.
+
 If you touched `skills/poteto-mode/scripts/`:
 
 ```shell
