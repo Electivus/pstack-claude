@@ -25,7 +25,7 @@ Wherever [codex-seat.md](codex-seat.md) and the skills say "the first Codex seat
 ## Dispatch
 
 1. Write the kickoff an `Agent` seat would get to a file in the seat's scratch directory. Its first line still names `worker.md`.
-2. Run the script with the Bash tool and `run_in_background: true`, in the same message as the other seats.
+2. Run the script with the Bash tool and `run_in_background: true`, in the same message as the other seats. Pass the Bash tool a `timeout` as long as the seat may run. A background command is stopped at its timeout, and the script then stops the worker.
 
 ```shell
 node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file> --out <file> [--write]
@@ -68,7 +68,7 @@ A chat worker can end its turn without reporting `worker_done`. Orca then leaves
 orca seat warning: worker went idle without worker_done, dispatch <id>, stop not confirmed: <state or error>; inspect it before starting a replacement, log <out>.log
 ```
 
-A seat that asks the parent a question through Orca goes idle while it waits for the answer. Answer it within the limit, or raise `ORCA_SEAT_IDLE_MS` for a seat that may wait longer.
+A worker that waits on its own background work is not idle. A Claude worker that started a background command and ended its turn read `activity: waiting on its background task` until the command finished, 170 s later, and the seat passed. A seat that asks the parent a question through Orca does go idle while it waits for the answer. Answer it within the limit, or raise `ORCA_SEAT_IDLE_MS` for a seat that may wait longer.
 
 ## Failure
 
