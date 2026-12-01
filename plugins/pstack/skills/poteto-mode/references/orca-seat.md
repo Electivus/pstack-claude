@@ -55,7 +55,7 @@ A seat that writes code gets its own worktree, created by the parent with `git w
 
 Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
 
-Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string such as `agent-trust-workspace (via hook)`. The values `unknown`, which means Orca never looked, and absent are not waits. A confirmed wait that lasts longer than `ORCA_SEAT_WAIT_MS` (default 120000) stops the worker once and fails the seat with `worker waited on a person: <the string>`. A wait that clears before the limit resets the clock.
+Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string of the form `<reason> (via <source>)`. The values `unknown`, which means Orca never looked, and absent are not waits. A confirmed wait that lasts longer than `ORCA_SEAT_WAIT_MS` (default 120000) stops the worker once and fails the seat with `worker waited on a person: <the string>`. A wait that clears before the limit resets the clock.
 
 ## Failure
 
@@ -86,5 +86,5 @@ When the seat fails to dispatch, run the verifier as an `Agent` subagent that di
 
 - The Orca app is running, `orca` resolves on PATH or through `ORCA_CLI_COMMAND`, and `orca agent installed` lists the agent.
 - Model slugs come from each agent's CLI: `codex debug models`, `agy models`, `grok models`.
-- Orca seats are verified on macOS with Orca 1.4.284, from an Orca chat.
+- Orca seats are verified on macOS with Orca 1.4.284, from an Orca chat and from a shell with no Orca variables set.
 - `worker-start` needs Orca to resolve a coordinator for the caller. Where it cannot, the start fails and the seat reports Orca's reason.
