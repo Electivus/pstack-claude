@@ -25,7 +25,7 @@ Wherever [codex-seat.md](codex-seat.md) and the skills say "the first Codex seat
 ## Dispatch
 
 1. Write the kickoff an `Agent` seat would get to a file in the seat's scratch directory. Its first line still names `worker.md`.
-2. Run the script with the Bash tool and `run_in_background: true`, in the same message as the other seats. Pass the Bash tool a `timeout` as long as the seat may run. A background command is stopped at its timeout. The script then asks Orca to stop the worker, and its failure line says when Orca did not confirm the stop. Inspect that dispatch before starting a replacement.
+2. Run the script with the Bash tool and `run_in_background: true`, in the same message as the other seats. Pass the Bash tool a `timeout` as long as the seat may run. A background command is stopped at its timeout. The script then asks Orca to stop the worker, or to release one Orca already reported failed, and its failure line says when Orca did not confirm that. Inspect that dispatch before starting a replacement.
 
 ```shell
 node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file> --out <file> [--write]
