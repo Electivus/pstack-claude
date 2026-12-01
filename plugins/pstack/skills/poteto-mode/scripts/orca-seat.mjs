@@ -9,14 +9,11 @@ import { parseArgs } from "node:util";
 const seatPattern = /^orca\/([a-z0-9][a-z0-9-]*)(?:\/([a-z0-9][a-z0-9._/-]*))?(?: @(low|medium|high|xhigh|max))?$/;
 const cli = process.env.ORCA_CLI_COMMAND || "orca";
 const pollMs = Number(process.env.ORCA_SEAT_POLL_MS) || 3000;
-// How long a worker may wait on a person before the seat gives up on it.
 const waitLimitMs = Number(process.env.ORCA_SEAT_WAIT_MS) || 120000;
-// How long a worker may sit idle without worker_done, as a chat that ended its turn does.
 const idleLimitMs = Number(process.env.ORCA_SEAT_IDLE_MS) || 120000;
-// The worker states Orca 1.4.284 can leave on its own. Any other state ends the seat,
-// so a state this list does not know never hangs it. stop_unknown and start_unknown
-// are left out on purpose: someone else's stop or start is unresolved, and polling
-// will not resolve it.
+// The worker states the seat keeps polling, as of Orca 1.4.284. stop_unknown and
+// start_unknown are left out on purpose: the seat does not wait on a stop or a start
+// whose outcome Orca itself does not know, and leaves the dispatch for inspection.
 const unsettled = new Set(["starting", "ready", "stopping"]);
 
 // The one owner of the Orca seat syntax. Returns null for any other value.
@@ -37,7 +34,6 @@ function unavailable(message) {
 
 let log;
 let dispatch = null;
-// The worker state the start receipt or the last poll named, so a signal picks its cleanup.
 let lastState = null;
 // A log that cannot be written must not hide the failure line a cleanup leads to.
 const note = (line) => {
@@ -46,8 +42,6 @@ const note = (line) => {
   } catch {}
 };
 
-// What became of the dispatch after a cleanup: "" when Orca confirmed it,
-// otherwise the words the failure line carries.
 function cleanUp(cleanup) {
   if (cleanup === "none") return " left for inspection";
   const verb = cleanup === "stop" ? "worker-stop" : "worker-release";
@@ -60,18 +54,16 @@ function cleanUp(cleanup) {
   return `, ${cleanup} not confirmed: ${why}; inspect it before starting a replacement`;
 }
 
-// The one way out on a failure or a signal. cleanup is "stop", "release", or "none".
-// Once a dispatch exists, the line names it and says what became of it. The function
-// exits, so a cleanup runs at most once whoever asks.
+// The one way out on a failure or a signal, so every ending names the dispatch and
+// what became of it, and a cleanup runs at most once.
 function end(reason, cleanup = "none", code = 1) {
   const fate = dispatch ? `, dispatch ${dispatch}${cleanUp(cleanup)}` : "";
   console.error(`orca seat failed: ${reason}${fate}, log ${log}`);
   process.exit(code);
 }
 
-// One Orca call, always against this machine's own Orca. Returns the parsed
-// reply as { ok, result, error, missing }; a failed call or an unparsable reply is
-// ok: false, with whatever result Orca still sent.
+// Every call names this machine's own Orca, so a paired server selected in the
+// caller's shell never receives a seat.
 function orca(args) {
   const run = spawnSync(cli, [...args, "--environment", "local", "--json"], { encoding: "utf8" });
   if (run.error?.code === "ENOENT") return { ok: false, result: null, error: `${cli} is not on PATH`, missing: true };
@@ -94,7 +86,6 @@ function gitTopLevel(dir) {
   return run.status === 0 ? run.stdout.trim() : null;
 }
 
-// The first directory Orca knows as a worktree: --cd, its git top level, then the script's.
 function findWorkspace(cd) {
   const candidates = [cd, gitTopLevel(cd), gitTopLevel(process.cwd())].filter(Boolean);
   return candidates.find((dir) => orca(["worktree", "show", "--worktree", `path:${dir}`]).ok) ?? null;
@@ -154,8 +145,6 @@ async function main() {
   writeFileSync(log, "");
   // A stale <out> from an earlier run must not pass for this run's answer.
   rmSync(out, { force: true });
-  // A signal before the start ends the seat with no dispatch. After it, it stops the dispatch,
-  // or releases it when Orca last reported it failed, since a failed worker may keep its terminal.
   const cancel = (signal, code) => () => end(`cancelled by ${signal}`, lastState === "failed" ? "release" : "stop", code);
   process.on("SIGINT", cancel("SIGINT", 130));
   process.on("SIGTERM", cancel("SIGTERM", 143));
@@ -191,7 +180,7 @@ async function main() {
   lastState = start.result?.state ?? null;
   if (dispatch) note(`dispatch ${dispatch}`);
   await yieldTurn();
-  // Only a start Orca confirms as failed leaves a session to release. Any other outcome is the caller's to inspect.
+  // A start Orca confirms as failed is released. Any other outcome is the caller's to inspect, since the worker may be running.
   if (!start.ok) end(`worker-start: ${start.error}`, lastState === "failed" ? "release" : "none");
   if (!dispatch) end("worker-start named no dispatch");
 
@@ -239,6 +228,5 @@ try {
   // The seat has passed, so a signal still queued from its last synchronous call is not run.
   process.exit(0);
 } catch (error) {
-  // An unexpected throw still names the dispatch and leaves it for inspection.
   end(`unexpected error: ${error.message}`);
 }
