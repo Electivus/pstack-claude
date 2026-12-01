@@ -55,7 +55,7 @@ A seat that writes code gets its own worktree, created by the parent with `git w
 
 Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
 
-Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string of the form `<reason> (via <source>)`. That confirmed wait starts a clock. The value `unknown` means Orca did not look, so it leaves the clock as it is. An absent `waitingOnHuman` means Orca looked and found no wait, and only that clears the clock. The limit fires only on a poll that itself confirms the wait. When such a poll finds the clock has run longer than `ORCA_SEAT_WAIT_MS` (default 120000), the script stops the worker and fails the seat with `worker waited on a person: <the string that poll read>`. A wait followed only by `unknown` polls never stops the worker.
+Orca starts the worker the way the operator's setting for new agent tabs says, as a chat or as a terminal. This is verified as a chat. As a terminal, an agent can stop at a dialog only a person answers, as Grok's trust-this-directory dialog did. The log then shows `waitingOnHuman` as a string of the form `<reason> (via <source>)`. That confirmed wait starts a clock. The value `unknown` means Orca did not look, so it leaves the clock as it is. An absent `waitingOnHuman` means Orca looked and found no wait, and only that clears the clock. The limit fires only on a poll that itself confirms the wait. When such a poll finds the clock has run longer than `ORCA_SEAT_WAIT_MS` (default 120000), the script stops the worker and fails the seat with `worker waited on a person: <the string that poll read>`. The wait clock never fires on an `unknown` poll. The idle rule below is separate and can still end such a worker.
 
 ## Idle workers
 
@@ -86,7 +86,7 @@ orca seat failed: <reason>, dispatch <id>, stop not confirmed: <state or error>;
 orca seat failed: <reason>, dispatch <id>, release not confirmed: <state or error>; inspect it before starting a replacement, log <out>.log
 ```
 
-The first form means Orca named no dispatch. Every failure after Orca names one carries the dispatch and says what the script did with it. A bare dispatch means the script stopped or released the worker and Orca confirmed it. A stop is confirmed when `worker-stop` succeeds and does not report the dispatch as `failed`. Orca answers a stop of a dispatch that had already failed with that state and changes nothing, and the failed worker's terminal may still be open. A release is confirmed when `worker-release` reports `released` or `already_released`. Orca also exits 0 for `retained` and `release_pending`, and the script reports those as not confirmed.
+The first form means Orca named no dispatch. Every failure after Orca names one carries the dispatch and says what the script did with it. A bare dispatch means the script stopped or released the worker and Orca confirmed it. A stop is confirmed when `worker-stop` succeeds and reports the dispatch as `stopped`, or as `succeeded` when it had already finished. A stop still in progress reads `stopping` and is not confirmed. Orca answers a stop of a dispatch that had already failed with that state and changes nothing, and the failed worker's terminal may still be open. A release is confirmed when `worker-release` reports `released` or `already_released`. Orca also exits 0 for `retained` and `release_pending`, and the script reports those as not confirmed.
 
 The script never retries `worker-start`. It polls `worker-show` while the worker's state is `starting`, `ready`, or `stopping`. `succeeded` passes when `<out>` holds an answer. Each other ending does one thing to the worker.
 
@@ -94,6 +94,8 @@ The script never retries `worker-start`. It polls `worker-show` while the worker
 - A start that fails in any other state, such as `outcome_unknown`, is left for inspection.
 - A worker polled as `failed` is released, and the reason carries Orca's `lastError`. Orca can acknowledge a start and report it failed later with its terminal still open.
 - A worker polled as `stopped` or `abandoned`, or in a state the script does not know, is left for inspection.
+- A worker still `ready` whose liveness reads `exited` has lost its process. Orca keeps its dispatch open for recovery, so the seat fails and leaves it for inspection.
+- A `worker-start` that times out after Orca accepted it names its dispatch in the error. The seat reports and logs that dispatch like any other.
 - A worker polled as `stop_unknown` or `start_unknown` is left for inspection. Someone else's stop or start is unresolved, and more polls do not resolve it.
 - A worker that succeeds with no answer is left for inspection.
 - Three failed `worker-show` reads in a row stop the worker.

@@ -455,6 +455,35 @@ posix("a stop Orca cannot confirm is reported with the dispatch", () => {
   expect(sub(result.calls, "worker-stop")).toHaveLength(1);
 });
 
+posix("a ready worker whose process exited ends the seat and leaves its dispatch for inspection", () => {
+  const { run, log } = fixture({ answer: undefined, shows: [{ state: "ready", stage: "input_accepted", liveness: "exited" }] });
+  const result = run("orca/codex");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker process exited without reporting, dispatch ctx_1 left for inspection, log ${log}\n`);
+  expect(sub(result.calls, "worker-show")).toHaveLength(1);
+  expect(sub(result.calls, "worker-stop")).toEqual([]);
+});
+
+posix("a stop Orca answers as still stopping is reported as not confirmed", () => {
+  const stopping = { stdout: { ok: true, result: { dispatchId: "ctx_1", state: "stopping" } }, exit: 0 };
+  const { run, log } = fixture({ shows: [{ stdout: "not json", exit: 0 }], stop: stopping });
+  const result = run("orca/codex");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker-show failed 3 times: exit 0, dispatch ctx_1, stop not confirmed: state stopping${inspect}, log ${log}\n`);
+  expect(sub(result.calls, "worker-stop")).toHaveLength(1);
+});
+
+posix("a start that times out names its dispatch in the error, and the seat reports and logs it", () => {
+  const timedOut = { ok: false, error: { code: "timeout", message: "start timed out", data: { dispatchId: "ctx_8" } } };
+  const { run, log } = fixture({ start: { stdout: timedOut, exit: 1 } });
+  const result = run("orca/codex");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(`orca seat failed: worker-start: start timed out, dispatch ctx_8 left for inspection, log ${log}\n`);
+  expect(readFileSync(log, "utf8")).toContain("dispatch ctx_8\n");
+  expect(sub(result.calls, "worker-stop")).toEqual([]);
+  expect(sub(result.calls, "worker-release")).toEqual([]);
+});
+
 // Wait for the record to show `name`, then signal the seat.
 async function signalAfter(seat, calls, name, signal = "SIGTERM") {
   for (let i = 0; i < 400 && !sub(calls(), name).length; i++) await new Promise((r) => setTimeout(r, 10));

@@ -46,9 +46,10 @@ function cleanUp(cleanup) {
   if (cleanup === "none") return " left for inspection";
   const verb = cleanup === "stop" ? "worker-stop" : "worker-release";
   const done = orca(["orchestration", verb, "--dispatch", dispatch]);
-  // Orca exits 0 for a retained or pending release, and for a stop of a dispatch that had
-  // already failed with its terminal open, so only the state says it is gone.
-  const confirmed = done.ok && (cleanup === "stop" ? done.result.state !== "failed" : ["released", "already_released"].includes(done.result.state));
+  // Orca exits 0 for a retained or pending release, for a stop still in progress, and for a
+  // stop of a dispatch that had already failed with its terminal open, so only the state says it is gone.
+  const gone = cleanup === "stop" ? ["stopped", "succeeded"] : ["released", "already_released"];
+  const confirmed = done.ok && gone.includes(done.result.state);
   if (confirmed) return "";
   const why = done.ok ? `state ${done.result.state}` : done.error;
   return `, ${cleanup} not confirmed: ${why}; inspect it before starting a replacement`;
@@ -66,7 +67,10 @@ function end(reason, cleanup = "none", code = 1) {
 // caller's shell never receives a seat.
 function orca(args) {
   const run = spawnSync(cli, [...args, "--environment", "local", "--json"], { encoding: "utf8" });
-  if (run.error?.code === "ENOENT") return { ok: false, result: null, error: `${cli} is not on PATH`, missing: true };
+  if (run.error?.code === "ENOENT") {
+    note(`$ orca ${args.join(" ")} -> ${cli} is not on PATH`);
+    return { ok: false, result: null, error: `${cli} is not on PATH`, missing: true };
+  }
   let reply = null;
   try {
     reply = JSON.parse(run.stdout);
@@ -74,7 +78,8 @@ function orca(args) {
   if (run.status !== 0 || !reply || reply.ok !== true) {
     note(`$ orca ${args.join(" ")} -> ${run.error ? run.error.message : `exit ${run.status}: ${run.stdout.trim()}${run.stderr.trim()}`}`);
     const state = reply?.result?.state;
-    return { ok: false, result: reply?.result ?? null, error: reply?.error?.message ?? reply?.result?.lastError ?? (state ? `state ${state}` : `exit ${run.status ?? "none"}`) };
+    // A start that times out after Orca accepted it names its dispatch in the error, not the result.
+    return { ok: false, result: reply?.result ?? reply?.error?.data ?? null, error: reply?.error?.message ?? reply?.result?.lastError ?? (state ? `state ${state}` : `exit ${run.status ?? "none"}`) };
   }
   // A long seat polls thousands of times, so the log keeps a failed reply whole and a good one as one word.
   if (args[1] !== "worker-show") note(`$ orca ${args.join(" ")} -> ok`);
@@ -208,6 +213,8 @@ async function main() {
     // A start Orca acknowledged can still fail later and keep its terminal open.
     if (state === "failed") end(`worker failed${lastError ? `: ${lastError}` : ""}`, "release");
     if (!unsettled.has(state)) end(`worker ${state}`);
+    // A chat worker whose process died stays ready, with its dispatch open for recovery.
+    if (String(liveness).startsWith("exited")) end("worker process exited without reporting");
     // A string is a confirmed wait. "unknown" means Orca did not look, so it leaves the
     // clock as it is. Only an absent field clears it.
     const waits = typeof waitingOnHuman !== "string" ? false : waitingOnHuman === "unknown" ? null : true;
