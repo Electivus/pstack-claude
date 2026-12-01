@@ -208,6 +208,9 @@ async function main() {
     if (line !== seen) note((seen = line));
     if (state === "succeeded") {
       if (!answered(out)) end("worker succeeded and left no answer");
+      const fate = cleanUp("release");
+      note(fate ? "worker succeeded; release not confirmed" : "worker succeeded; released");
+      if (fate) console.error(`orca seat warning: worker succeeded, dispatch ${dispatch}${fate}, log ${log}`);
       break;
     }
     // A start Orca acknowledged can still fail later and keep its terminal open.

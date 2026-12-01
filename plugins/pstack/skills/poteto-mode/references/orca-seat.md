@@ -37,11 +37,11 @@ node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file>
 
 `--out`, `<out>.spec`, and `<out>.log` must not be the prompt file. The script compares device and inode, so a symlink, a hard link, or a name that differs only in case on a case-insensitive volume does not get past the check. An `<out>` that already exists must be a regular file. The script removes any earlier `<out>` before the run, so an old answer never passes for this one. It also removes any `<out>.spec` and `<out>.log` before it writes them, so a symlink or FIFO left there is replaced by a regular file and never written through. It writes the prompt and a short trailer to `<out>.spec` and hands that to Orca. The trailer names `<out>` as the answer file and asks for a `worker_done` report.
 
-The script exits 0 and prints `orca seat ok: <out>` when the worker settled as succeeded and `<out>` holds an answer. It also passes a worker that went idle past the limit and left an answer, as [Idle workers](#idle-workers) describes. A worker that succeeds and leaves `<out>` missing, blank, or not a regular file counts as a failure.
+The script exits 0 and prints `orca seat ok: <out>` when the worker settled as succeeded and `<out>` holds an answer. It releases that worker first, so the finished worker does not keep its terminal or stay listed as an open agent. When Orca does not confirm the release, the seat still passes and stderr gets one warning line, in the form [Idle workers](#idle-workers) shows. It also passes a worker that went idle past the limit and left an answer, as [Idle workers](#idle-workers) describes. A worker that succeeds and leaves `<out>` missing, blank, or not a regular file counts as a failure.
 
 Inside an Orca session, Orca also mails the seat's `worker_done` to the parent chat. That mail repeats the result. The answer is `<out>`. A `question` mail from a seat is answered as Orca's orchestration guide says.
 
-The log's `dispatch` line names the seat's Orca dispatch. Read it after a success too, for the transcript. The transcript command is `"${ORCA_CLI_COMMAND:-orca}" orchestration worker-read --environment local --dispatch <id> --source transcript`, which runs the CLI the script used. A long transcript comes in pages through the cursor each page returns. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
+The log's `dispatch` line names the seat's Orca dispatch. Read it after a success too, for the transcript. The release archives the transcript first, so reading it after a success works. The transcript command is `"${ORCA_CLI_COMMAND:-orca}" orchestration worker-read --environment local --dispatch <id> --source transcript`, which runs the CLI the script used. A long transcript comes in pages through the cursor each page returns. Where a skill reads a delegate's transcript, as **show-me-your-work** and the Eval playbook do, read that for an Orca seat.
 
 ## Effort
 
@@ -51,7 +51,7 @@ Resolve the level as for an `Agent` seat, then append a space and `@<level>` to 
 
 The script sets no sandbox. The worker runs with whatever permissions, sandbox, network access, and credentials that agent has under Orca, so read-only is an instruction and not a boundary. By default the spec tells the seat to create or change no file but `<out>`. `--write` drops that sentence. The script has no `--network` or `--add-dir` flag, and an unknown flag exits 2.
 
-A seat that writes code gets its own worktree, created by the parent with `git worktree add` and passed as `--cd`. Orca already knows the worktrees of a registered repository. The script asks Orca for `--cd`, then for the git top level of `--cd`, then for the git top level of its own working directory, and starts the worker in the first one Orca knows. When that is not `--cd` itself, the spec tells the seat to work in `--cd`. When Orca knows none, the seat fails.
+A seat that writes code gets its own worktree. The parent creates it with `orca worktree create --name <name> --base-branch <ref> --parent-worktree current --setup skip --environment local --json`, reads the new worktree's `path` from the reply, and passes it as `--cd`. A checkout Orca did not create, such as one from `git worktree add`, is hidden in Orca's sidebar, with its worker, when the repository's non-Orca worktree visibility is `hide`. Orca already knows the worktrees of a registered repository. The script asks Orca for `--cd`, then for the git top level of `--cd`, then for the git top level of its own working directory, and starts the worker in the first one Orca knows. When that is not `--cd` itself, the spec tells the seat to work in `--cd`. When Orca knows none, the seat fails.
 
 Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
 
@@ -66,6 +66,7 @@ A chat worker can end its turn without reporting `worker_done`. Orca then leaves
 
 ```text
 orca seat warning: worker went idle without worker_done, dispatch <id>, stop not confirmed: <state or error>; inspect it before starting a replacement, log <out>.log
+orca seat warning: worker succeeded, dispatch <id>, release not confirmed: <state or error>; inspect it before starting a replacement, log <out>.log
 ```
 
 A worker that waits on its own background work is not idle. A Claude worker that started a background command and ended its turn read `activity: waiting on its background task` until the command finished, 170 s later, and the seat passed. A seat that asks the parent a question through Orca does go idle while it waits for the answer. Answer it within the limit, or raise `ORCA_SEAT_IDLE_MS` for a seat that may wait longer.
@@ -88,7 +89,7 @@ orca seat failed: <reason>, dispatch <id>, release not confirmed: <state or erro
 
 The first form means Orca named no dispatch. Every failure after Orca names one carries the dispatch and says what the script did with it. A bare dispatch means the script stopped or released the worker and Orca confirmed it. A stop is confirmed when `worker-stop` succeeds and reports the dispatch as `stopped`, or as `succeeded` when it had already finished. A stop still in progress reads `stopping` and is not confirmed. Orca answers a stop of a dispatch that had already failed with that state and changes nothing, and the failed worker's terminal may still be open. A release is confirmed when `worker-release` reports `released` or `already_released`. Orca also exits 0 for `retained` and `release_pending`, and the script reports those as not confirmed.
 
-The script never retries `worker-start`. It polls `worker-show` while the worker's state is `starting`, `ready`, or `stopping`. `succeeded` passes when `<out>` holds an answer. Each other ending does one thing to the worker.
+The script never retries `worker-start`. It polls `worker-show` while the worker's state is `starting`, `ready`, or `stopping`. `succeeded` passes when `<out>` holds an answer, and releases the worker. Each other ending does one thing to the worker.
 
 - A start that Orca confirms as `failed`, as it does for an unknown model, is released.
 - A start that fails in any other state, such as `outcome_unknown`, is left for inspection.
@@ -98,6 +99,7 @@ The script never retries `worker-start`. It polls `worker-show` while the worker
 - A `worker-start` that times out after Orca accepted it names its dispatch in the error. The seat reports and logs that dispatch like any other.
 - A worker polled as `stop_unknown` or `start_unknown` is left for inspection. Someone else's stop or start is unresolved, and more polls do not resolve it.
 - A worker that succeeds with no answer is left for inspection.
+- A worker that succeeds with an answer is released. The seat passes whether or not Orca confirms the release, and warns when it does not.
 - Three failed `worker-show` reads in a row stop the worker.
 - A confirmed wait on a person past the limit stops the worker.
 - A worker idle past the limit is stopped. The seat passes when `<out>` holds an answer and fails otherwise.

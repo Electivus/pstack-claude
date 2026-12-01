@@ -111,6 +111,30 @@ posix("a settled worker with an answer exits 0 and leaves the answer in --out", 
   expect(readFileSync(log, "utf8")).toContain("dispatch ctx_1");
 });
 
+posix("a successful seat releases its worker once and exits 0", () => {
+  const { run, out, log } = fixture();
+  const result = run("orca/codex");
+  expect(result.status).toBe(0);
+  expect(result.stdout).toBe(`orca seat ok: ${out}\n`);
+  expect(result.stderr).toBe("");
+  const releases = sub(result.calls, "worker-release");
+  expect(releases).toHaveLength(1);
+  expect(after(releases[0], "--dispatch")).toBe("ctx_1");
+  expect(sub(result.calls, "worker-stop")).toEqual([]);
+  expect(readFileSync(log, "utf8")).toContain("worker succeeded; released");
+});
+
+posix("a release Orca retains still passes the seat and warns with the dispatch", () => {
+  const retained = { stdout: { ok: true, result: { dispatchId: "ctx_1", state: "retained", reason: "identity_unproven" } } };
+  const { run, out, log } = fixture({ release: retained });
+  const result = run("orca/codex");
+  expect(result.status).toBe(0);
+  expect(result.stdout).toBe(`orca seat ok: ${out}\n`);
+  expect(result.stderr).toBe(`orca seat warning: worker succeeded, dispatch ctx_1, release not confirmed: state retained${inspect}, log ${log}\n`);
+  expect(sub(result.calls, "worker-release")).toHaveLength(1);
+  expect(readFileSync(log, "utf8")).toContain("worker succeeded; release not confirmed");
+});
+
 posix("every Orca call is local and JSON, and never calls check", () => {
   const { run } = fixture({ shows: [{ state: "ready", stage: "input_accepted" }, { state: "succeeded", stage: "settled" }] });
   const { calls } = run("orca/codex");
