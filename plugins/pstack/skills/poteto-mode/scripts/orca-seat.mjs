@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Run one pstack seat as an Orca worker. Port-only, Claude Code only.
-// Usage: node orca-seat.mjs 'orca/<agent>[/<model>][ @<level>]' (--cd <dir> | --new-worktree <name> [--base <ref>]) --prompt <file> --out <file> [--write]
+// Usage: node orca-seat.mjs 'orca/<agent>[/<model>][ @<level>]' (--cd <dir> | --new-worktree <name> [--base <ref>] [--setup <skip|inherit>]) --prompt <file> --out <file> [--write]
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -118,7 +118,7 @@ async function main() {
   try {
     parsed = parseArgs({
       allowPositionals: true,
-      options: { cd: { type: "string" }, "new-worktree": { type: "string" }, base: { type: "string" }, prompt: { type: "string" }, out: { type: "string" }, write: { type: "boolean" } },
+      options: { cd: { type: "string" }, "new-worktree": { type: "string" }, base: { type: "string" }, setup: { type: "string" }, prompt: { type: "string" }, out: { type: "string" }, write: { type: "boolean" } },
     });
   } catch (error) {
     usage(error.message);
@@ -131,6 +131,8 @@ async function main() {
   for (const flag of ["prompt", "out"]) if (!values[flag]) usage(`missing --${flag}`);
   if (Boolean(values.cd) === Boolean(values["new-worktree"])) usage("give exactly one of --cd and --new-worktree");
   if (values.base && !values["new-worktree"]) usage("--base needs --new-worktree");
+  if (values.setup !== undefined && !values["new-worktree"]) usage("--setup needs --new-worktree");
+  if (values.setup !== undefined && !["skip", "inherit"].includes(values.setup)) usage("--setup takes skip or inherit");
   if (!isFile(values.prompt)) usage(`prompt file not found: ${values.prompt}`);
   if (values.cd && (!existsSync(values.cd) || !statSync(values.cd).isDirectory())) usage(`--cd is not a directory: ${values.cd}`);
   const out = resolve(values.out);
@@ -163,11 +165,11 @@ async function main() {
   }
 
   // Where the worker runs, decided once. A new worktree is made by worker-start itself, so
-  // Orca runs the repository's setup and, under wait-for-setup, holds the worker until it ends.
+  // Orca runs the repository's setup only for --setup inherit, and under wait-for-setup holds the worker until it ends.
   let placement;
   if (values["new-worktree"]) {
     placement = {
-      worktreeArgs: ["--worktree", "new-child", "--name", values["new-worktree"], "--setup", "inherit", ...(values.base ? ["--base-branch", values.base] : [])],
+      worktreeArgs: ["--worktree", "new-child", "--name", values["new-worktree"], "--setup", values.setup ?? "skip", ...(values.base ? ["--base-branch", values.base] : [])],
       trailerLines: [],
     };
   } else {

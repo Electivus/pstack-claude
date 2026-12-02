@@ -165,11 +165,18 @@ posix("--new-worktree starts the worker in a new child worktree and prints its p
   expect(result.status).toBe(0);
   const [argv] = sub(result.calls, "worker-start");
   const at = argv.indexOf("--worktree");
-  expect(argv.slice(at, at + 7)).toEqual(["--worktree", "new-child", "--name", "x", "--setup", "inherit", "--base-branch"]);
+  expect(argv.slice(at, at + 7)).toEqual(["--worktree", "new-child", "--name", "x", "--setup", "skip", "--base-branch"]);
   expect(after(argv, "--base-branch")).toBe("main");
   expect(argv.join(" ")).not.toContain("path:");
   expect(sub(result.calls, "worktree")).toEqual([]);
   expect(result.stdout).toBe(`orca seat worktree: /wt/x\norca seat ok: ${out}\n`);
+});
+
+posix("--new-worktree --setup inherit passes inherit to worker-start", () => {
+  const { run } = fixture();
+  const result = run("orca/codex", { omit: ["--cd"], flags: ["--new-worktree", "x", "--setup", "inherit"] });
+  expect(result.status).toBe(0);
+  expect(after(sub(result.calls, "worker-start")[0], "--setup")).toBe("inherit");
 });
 
 posix("--new-worktree without --base passes no base, and an unknown path still passes", () => {
@@ -177,17 +184,20 @@ posix("--new-worktree without --base passes no base, and an unknown path still p
   const result = run("orca/codex", { omit: ["--cd"], flags: ["--new-worktree", "x"] });
   expect(result.status).toBe(0);
   expect(sub(result.calls, "worker-start")[0]).not.toContain("--base-branch");
+  expect(after(sub(result.calls, "worker-start")[0], "--setup")).toBe("skip");
   expect(result.stdout).not.toContain("orca seat worktree");
   expect(readFileSync(log, "utf8")).toContain("worktree path unknown");
   expect(readFileSync(spec, "utf8")).not.toContain("Work in");
 });
 
-posix("--cd with --new-worktree, neither, and --base alone each exit 2", () => {
+posix("--cd with --new-worktree, neither, --base alone, --setup alone, and a bad --setup each exit 2", () => {
   for (const options of [
     { flags: ["--new-worktree", "x"] },
     { omit: ["--cd"] },
     { omit: ["--cd"], flags: ["--base", "main"] },
     { flags: ["--base", "main"] },
+    { flags: ["--setup", "inherit"] },
+    { omit: ["--cd"], flags: ["--new-worktree", "x", "--setup", "bogus"] },
   ]) {
     const result = fixture().run("orca/codex", options);
     expect(result.status).toBe(2);
