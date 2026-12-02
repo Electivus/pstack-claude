@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Run one pstack seat as an Orca worker. Port-only, Claude Code only.
-// Usage: node orca-seat.mjs 'orca/<agent>[/<model>][ @<level>]' --cd <dir> --prompt <file> --out <file> [--write]
+// Usage: node orca-seat.mjs 'orca/<agent>[/<model>][ @<level>]' (--cd <dir> | --new-worktree <name> [--base <ref>]) --prompt <file> --out <file> [--write]
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -118,7 +118,7 @@ async function main() {
   try {
     parsed = parseArgs({
       allowPositionals: true,
-      options: { cd: { type: "string" }, prompt: { type: "string" }, out: { type: "string" }, write: { type: "boolean" } },
+      options: { cd: { type: "string" }, "new-worktree": { type: "string" }, base: { type: "string" }, prompt: { type: "string" }, out: { type: "string" }, write: { type: "boolean" } },
     });
   } catch (error) {
     usage(error.message);
@@ -128,9 +128,11 @@ async function main() {
   const seat = parseSeat(positionals[0]);
   if (!seat) usage(`not an Orca seat: ${positionals[0]}`);
   if (seat.effort && !seat.model) usage("an effort level needs a model, as orca/<agent>/<model> @<level>");
-  for (const flag of ["cd", "prompt", "out"]) if (!values[flag]) usage(`missing --${flag}`);
+  for (const flag of ["prompt", "out"]) if (!values[flag]) usage(`missing --${flag}`);
+  if (Boolean(values.cd) === Boolean(values["new-worktree"])) usage("give exactly one of --cd and --new-worktree");
+  if (values.base && !values["new-worktree"]) usage("--base needs --new-worktree");
   if (!isFile(values.prompt)) usage(`prompt file not found: ${values.prompt}`);
-  if (!existsSync(values.cd) || !statSync(values.cd).isDirectory()) usage(`--cd is not a directory: ${values.cd}`);
+  if (values.cd && (!existsSync(values.cd) || !statSync(values.cd).isDirectory())) usage(`--cd is not a directory: ${values.cd}`);
   const out = resolve(values.out);
   if (!existsSync(dirname(out))) usage(`--out directory not found: ${dirname(out)}`);
   if (existsSync(out) && !isFile(out)) usage(`--out is not a regular file: ${out}`);
@@ -144,7 +146,6 @@ async function main() {
     usage("--prompt names --out or a file the script writes beside it");
   }
 
-  const cd = resolve(values.cd);
   // Fresh sidecars, so a symlink or a FIFO left there is replaced and never written through.
   for (const path of [spec, log]) rmSync(path, { force: true });
   writeFileSync(log, "");
@@ -161,21 +162,33 @@ async function main() {
     unavailable(`agent ${seat.agent} is not in orca agent installed`);
   }
 
-  const workspace = findWorkspace(cd);
-  if (!workspace) end(`Orca knows no workspace for ${cd}`);
+  // Where the worker runs, decided once. A new worktree is made by worker-start itself, so
+  // Orca runs the repository's setup and, under wait-for-setup, holds the worker until it ends.
+  let placement;
+  if (values["new-worktree"]) {
+    placement = {
+      worktreeArgs: ["--worktree", "new-child", "--name", values["new-worktree"], "--setup", "inherit", ...(values.base ? ["--base-branch", values.base] : [])],
+      trailerLines: [],
+    };
+  } else {
+    const cd = resolve(values.cd);
+    const workspace = findWorkspace(cd);
+    if (!workspace) end(`Orca knows no workspace for ${cd}`);
+    placement = { worktreeArgs: ["--worktree", `path:${workspace}`], trailerLines: workspace === cd ? [] : [`Work in ${cd}.`] };
+  }
 
   const trailer = [
     `Write your complete final answer to ${out}. That file is the only thing the caller reads.`,
     "Then report worker_done with a one-line summary.",
     ...(values.write ? [] : ["Create or change no other file."]),
-    ...(workspace === cd ? [] : [`Work in ${cd}.`]),
+    ...placement.trailerLines,
   ];
   writeFileSync(spec, `${readFileSync(values.prompt, "utf8")}\n\n${trailer.join("\n")}\n`);
 
   await yieldTurn();
   const start = orca([
     "orchestration", "worker-start", "--spec-file", spec, "--task-title", `pstack seat ${positionals[0]}`,
-    "--worktree", `path:${workspace}`, "--agent", seat.agent,
+    ...placement.worktreeArgs, "--agent", seat.agent,
     ...(seat.model ? ["--model", seat.model] : []),
     ...(seat.effort ? ["--effort", seat.effort] : []),
   ]);
@@ -184,6 +197,13 @@ async function main() {
   dispatch = start.result?.dispatchId ?? null;
   lastState = start.result?.state ?? null;
   if (dispatch) note(`dispatch ${dispatch}`);
+  // Orca names a workspace as <repo id>::<path>.
+  let worktree = null;
+  const noteWorktree = (reply) => {
+    const path = typeof reply?.workspace === "string" ? reply.workspace.slice(reply.workspace.indexOf("::") + 2) : "";
+    if (values["new-worktree"] && !worktree && path) note(`worktree ${(worktree = path)}`);
+  };
+  noteWorktree(start.result);
   await yieldTurn();
   // A start Orca confirms as failed is released. Any other outcome is the caller's to inspect, since the worker may be running.
   if (!start.ok) end(`worker-start: ${start.error}`, lastState === "failed" ? "release" : "none");
@@ -203,6 +223,7 @@ async function main() {
       continue;
     }
     misses = 0;
+    noteWorktree(shown.result);
     const { state, stage, liveness, activity, waitingOnHuman, lastError } = shown.result;
     const line = `state ${state} stage ${stage} liveness ${liveness} activity ${activity} waitingOnHuman ${waitingOnHuman}`;
     if (line !== seen) note((seen = line));
@@ -229,6 +250,10 @@ async function main() {
     note("worker went idle without worker_done; answer accepted");
     if (fate) console.error(`orca seat warning: worker went idle without worker_done, dispatch ${dispatch}${fate}, log ${log}`);
     break;
+  }
+  if (values["new-worktree"]) {
+    if (worktree) console.log(`orca seat worktree: ${worktree}`);
+    else note("worktree path unknown");
   }
   console.log(`orca seat ok: ${values.out}`);
 }

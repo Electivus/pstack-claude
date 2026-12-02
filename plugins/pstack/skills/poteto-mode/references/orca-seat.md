@@ -28,10 +28,10 @@ Wherever [codex-seat.md](codex-seat.md) and the skills say "the first Codex seat
 2. Run the script with the Bash tool and `run_in_background: true`, in the same message as the other seats. Pass the Bash tool a `timeout` as long as the seat may run. A background command is stopped at its timeout. The script then asks Orca to stop the worker, or to release one Orca already reported failed, and its failure line says when Orca did not confirm that. Inspect that dispatch before starting a replacement.
 
 ```shell
-node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' --cd <dir> --prompt <file> --out <file> [--write]
+node <poteto-mode-dir>/scripts/orca-seat.mjs '<seat>' (--cd <dir> | --new-worktree <name> [--base <ref>]) --prompt <file> --out <file> [--write]
 ```
 
-`<poteto-mode-dir>` is this skill's directory. `--out` is the file the seat's final answer lands in.
+`<poteto-mode-dir>` is this skill's directory. `--out` is the file the seat's final answer lands in. Give exactly one of `--cd`, for a checkout that already exists, and `--new-worktree`, for a new one the script has Orca create; `--base` goes only with `--new-worktree`.
 
 3. When the run finishes, read `<out>`. Read `<out>.log` on a failure, or for its `dispatch` line when a skill needs the transcript. The log holds one line per Orca call except a `worker-show` that succeeded, the whole reply of a call that failed, the `dispatch` line, and one line per change in the worker's state, stage, liveness, activity, or wait. The log has a `dispatch` line only when Orca named a dispatch. The script starts the log fresh on each run, so it never has more than one.
 
@@ -51,7 +51,7 @@ Resolve the level as for an `Agent` seat, then append a space and `@<level>` to 
 
 The script sets no sandbox. The worker runs with whatever permissions, sandbox, network access, and credentials that agent has under Orca, so read-only is an instruction and not a boundary. By default the spec tells the seat to create or change no file but `<out>`. `--write` drops that sentence. The script has no `--network` or `--add-dir` flag, and an unknown flag exits 2.
 
-A seat that writes code gets its own worktree. The parent creates it with `orca worktree create --name <name> --base-branch <ref> --parent-worktree current --setup skip --environment local --json`, reads the new worktree's `path` from the reply, and passes it as `--cd`. A checkout Orca did not create, such as one from `git worktree add`, is hidden in Orca's sidebar, with its worker, when the repository's non-Orca worktree visibility is `hide`. Orca already knows the worktrees of a registered repository. The script asks Orca for `--cd`, then for the git top level of `--cd`, then for the git top level of its own working directory, and starts the worker in the first one Orca knows. When that is not `--cd` itself, the spec tells the seat to work in `--cd`. When Orca knows none, the seat fails.
+A seat that writes code gets `--new-worktree <name>`, with `--base <ref>` to build on a commit the default base lacks. The script passes `--worktree new-child --name <name> --setup inherit` to `worker-start`, so Orca creates the checkout nested under the parent's worktree, which is the script's own working directory, and runs the repository's setup. When the repository's startup policy is `wait-for-setup`, Orca starts the worker only after setup finishes. A checkout made with `orca worktree create` would not wait, because `worker-start` never waits for setup in an existing worktree. The parent reads the new checkout's path from the `orca seat worktree: <path>` line on stdout, before `orca seat ok`, or from the `worktree <path>` line in `<out>.log`. When Orca reports no path, the seat still runs and the log says the path is unknown. A seat that only reads, or works in a checkout that already exists, takes `--cd` instead. A checkout Orca did not create, such as one from `git worktree add`, is hidden in Orca's sidebar, with its worker, when the repository's non-Orca worktree visibility is `hide`. With `--cd`, Orca already knows the worktrees of a registered repository. The script asks Orca for `--cd`, then for the git top level of `--cd`, then for the git top level of its own working directory, and starts the worker in the first one Orca knows. When that is not `--cd` itself, the spec tells the seat to work in `--cd`. When Orca knows none, the seat fails.
 
 Every Orca call passes `--environment local`, so a paired server in the operator's shell never receives a seat.
 
@@ -73,7 +73,7 @@ A worker that waits on its own background work is not idle. A Claude worker that
 
 ## Failure
 
-A usage error exits 2 and prints one line, `orca-seat: <message>`, before any Orca call. It covers a malformed seat, a level with no model, a missing or unknown flag, a prompt file that is missing, a `--cd` that is not a directory, an `--out` whose directory is missing or that exists and is not a regular file, and a `--prompt` that is `--out`, `<out>.spec`, or `<out>.log`. Fix the call instead of retrying it.
+A usage error exits 2 and prints one line, `orca-seat: <message>`, before any Orca call. It covers a malformed seat, a level with no model, a missing or unknown flag, both or neither of `--cd` and `--new-worktree`, a `--base` without `--new-worktree`, a prompt file that is missing, a `--cd` that is not a directory, an `--out` whose directory is missing or that exists and is not a regular file, and a `--prompt` that is `--out`, `<out>.spec`, or `<out>.log`. Fix the call instead of retrying it.
 
 Any other non-zero exit is a dispatch failure. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
 
