@@ -124,14 +124,15 @@ async function main() {
     usage(error.message);
   }
   const { positionals, values } = parsed;
+  for (const [flag, value] of Object.entries(values)) if (value === "") usage(`--${flag} is empty`);
   if (positionals.length !== 1) usage("expected one seat argument");
   const seat = parseSeat(positionals[0]);
   if (!seat) usage(`not an Orca seat: ${positionals[0]}`);
   if (seat.effort && !seat.model) usage("an effort level needs a model, as orca/<agent>/<model> @<level>");
   for (const flag of ["prompt", "out"]) if (!values[flag]) usage(`missing --${flag}`);
-  if (Boolean(values.cd) === Boolean(values["new-worktree"])) usage("give exactly one of --cd and --new-worktree");
-  if (values.base && !values["new-worktree"]) usage("--base needs --new-worktree");
-  if (values.setup !== undefined && !values["new-worktree"]) usage("--setup needs --new-worktree");
+  if ((values.cd !== undefined) === (values["new-worktree"] !== undefined)) usage("give exactly one of --cd and --new-worktree");
+  if (values.base !== undefined && values["new-worktree"] === undefined) usage("--base needs --new-worktree");
+  if (values.setup !== undefined && values["new-worktree"] === undefined) usage("--setup needs --new-worktree");
   if (values.setup !== undefined && !["skip", "inherit"].includes(values.setup)) usage("--setup takes skip or inherit");
   if (!isFile(values.prompt)) usage(`prompt file not found: ${values.prompt}`);
   if (values.cd && (!existsSync(values.cd) || !statSync(values.cd).isDirectory())) usage(`--cd is not a directory: ${values.cd}`);
