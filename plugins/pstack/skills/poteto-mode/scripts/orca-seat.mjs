@@ -118,12 +118,19 @@ async function main() {
   try {
     parsed = parseArgs({
       allowPositionals: true,
+      tokens: true,
       options: { cd: { type: "string" }, "new-worktree": { type: "string" }, base: { type: "string" }, setup: { type: "string" }, prompt: { type: "string" }, out: { type: "string" }, write: { type: "boolean" } },
     });
   } catch (error) {
     usage(error.message);
   }
-  const { positionals, values } = parsed;
+  const { positionals, values, tokens } = parsed;
+  const given = new Set();
+  for (const { kind, name } of tokens) {
+    if (kind !== "option") continue;
+    if (given.has(name)) usage(`--${name} given more than once`);
+    given.add(name);
+  }
   for (const [flag, value] of Object.entries(values)) if (value === "") usage(`--${flag} is empty`);
   if (positionals.length !== 1) usage("expected one seat argument");
   const seat = parseSeat(positionals[0]);

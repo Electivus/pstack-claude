@@ -73,7 +73,7 @@ A worker that waits on its own background work is not idle. A Claude worker that
 
 ## Failure
 
-A usage error exits 2 and prints one line, `orca-seat: <message>`, before any Orca call. It covers a malformed seat, a level with no model, a missing or unknown flag, an empty flag value, both or neither of `--cd` and `--new-worktree`, a `--base` or `--setup` without `--new-worktree`, a `--setup` value other than `skip` or `inherit`, a prompt file that is missing, a `--cd` that is not a directory, an `--out` whose directory is missing or that exists and is not a regular file, and a `--prompt` that is `--out`, `<out>.spec`, or `<out>.log`. Fix the call instead of retrying it.
+A usage error exits 2 and prints one line, `orca-seat: <message>`, before any Orca call. It covers a malformed seat, a level with no model, a missing or unknown flag, an empty flag value, a flag given more than once, both or neither of `--cd` and `--new-worktree`, a `--base` or `--setup` without `--new-worktree`, a `--setup` value other than `skip` or `inherit`, a prompt file that is missing, a `--cd` that is not a directory, an `--out` whose directory is missing or that exists and is not a regular file, and a `--prompt` that is `--out`, `<out>.spec`, or `<out>.log`. Fix the call instead of retrying it.
 
 Any other non-zero exit is a dispatch failure. Exit 127 prints `orca seat unavailable: <reason>` when the Orca CLI is not found or `orca agent installed` does not list the agent. Handle it as you handle a slug the `Agent` tool rejects, with the calling skill's own fallback, and report it.
 

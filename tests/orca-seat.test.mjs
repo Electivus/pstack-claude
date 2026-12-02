@@ -190,7 +190,7 @@ posix("--new-worktree without --base passes no base, and an unknown path still p
   expect(readFileSync(spec, "utf8")).not.toContain("Work in");
 });
 
-posix("--cd with --new-worktree, neither, --base alone, --setup alone, a bad --setup, and an empty flag value each exit 2", () => {
+posix("--cd with --new-worktree, neither, --base alone, --setup alone, a bad --setup, and an empty flag value, and a repeated flag each exit 2", () => {
   for (const options of [
     { flags: ["--new-worktree", "x"] },
     { omit: ["--cd"] },
@@ -202,6 +202,8 @@ posix("--cd with --new-worktree, neither, --base alone, --setup alone, a bad --s
     { flags: ["--base", ""] },
     { omit: ["--cd"], flags: ["--new-worktree", "x", "--base", ""] },
     { omit: ["--cd"], flags: ["--cd", ""] },
+    { omit: ["--cd"], flags: ["--new-worktree", "x", "--base", "", "--base", "origin/main"] },
+    { flags: ["--cd", tmpdir()] },
   ]) {
     const result = fixture().run("orca/codex", options);
     expect(result.status).toBe(2);
