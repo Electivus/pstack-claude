@@ -158,6 +158,60 @@ posix("worker-start gets the agent, the workspace, and the spec", () => {
   expect(argv).not.toContain("--effort");
 });
 
+posix("--new-worktree starts the worker in a new child worktree and prints its path", () => {
+  const workspace = "repo-1::/wt/x";
+  const { run, out } = fixture({ shows: [{ state: "succeeded", stage: "settled", workspace }] });
+  const result = run("orca/codex", { omit: ["--cd"], flags: ["--new-worktree", "x", "--base", "main"] });
+  expect(result.status).toBe(0);
+  const [argv] = sub(result.calls, "worker-start");
+  const at = argv.indexOf("--worktree");
+  expect(argv.slice(at, at + 7)).toEqual(["--worktree", "new-child", "--name", "x", "--setup", "skip", "--base-branch"]);
+  expect(after(argv, "--base-branch")).toBe("main");
+  expect(argv.join(" ")).not.toContain("path:");
+  expect(sub(result.calls, "worktree")).toEqual([]);
+  expect(result.stdout).toBe(`orca seat worktree: /wt/x\norca seat ok: ${out}\n`);
+});
+
+posix("--new-worktree --setup inherit passes inherit to worker-start", () => {
+  const { run } = fixture();
+  const result = run("orca/codex", { omit: ["--cd"], flags: ["--new-worktree", "x", "--setup", "inherit"] });
+  expect(result.status).toBe(0);
+  expect(after(sub(result.calls, "worker-start")[0], "--setup")).toBe("inherit");
+});
+
+posix("--new-worktree without --base passes no base, and an unknown path still passes", () => {
+  const { run, log, spec } = fixture();
+  const result = run("orca/codex", { omit: ["--cd"], flags: ["--new-worktree", "x"] });
+  expect(result.status).toBe(0);
+  expect(sub(result.calls, "worker-start")[0]).not.toContain("--base-branch");
+  expect(after(sub(result.calls, "worker-start")[0], "--setup")).toBe("skip");
+  expect(result.stdout).not.toContain("orca seat worktree");
+  expect(readFileSync(log, "utf8")).toContain("worktree path unknown");
+  expect(readFileSync(spec, "utf8")).not.toContain("Work in");
+});
+
+posix("--cd with --new-worktree, neither, --base alone, --setup alone, a bad --setup, and an empty flag value, and a repeated flag each exit 2", () => {
+  for (const options of [
+    { flags: ["--new-worktree", "x"] },
+    { omit: ["--cd"] },
+    { omit: ["--cd"], flags: ["--base", "main"] },
+    { flags: ["--base", "main"] },
+    { flags: ["--setup", "inherit"] },
+    { omit: ["--cd"], flags: ["--new-worktree", "x", "--setup", "bogus"] },
+    { flags: ["--new-worktree", ""] },
+    { flags: ["--base", ""] },
+    { omit: ["--cd"], flags: ["--new-worktree", "x", "--base", ""] },
+    { omit: ["--cd"], flags: ["--cd", ""] },
+    { omit: ["--cd"], flags: ["--new-worktree", "x", "--base", "", "--base", "origin/main"] },
+    { flags: ["--cd", tmpdir()] },
+  ]) {
+    const result = fixture().run("orca/codex", options);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/^orca-seat: [^\n]+\n$/);
+    expect(result.calls).toEqual([]);
+  }
+});
+
 posix("orca/<agent>/<model> @<level> passes the model, which may hold a slash, and the effort", () => {
   const { run } = fixture({ installed: ["pi"] });
   const [argv] = sub(run("orca/pi/openai/gpt-x.5 @high").calls, "worker-start");
