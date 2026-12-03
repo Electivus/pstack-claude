@@ -2,7 +2,7 @@
 
 pstack ships 24 principles as individual skills. `/poteto-mode` carries their index in its own `SKILL.md`, with each entry saying when the principle applies. When a task triggers a principle, the agent reads that principle's skill in full and applies it. In its reply, it names each principle that shaped a decision and the choice that principle changed.
 
-You rarely invoke a principle, though Claude Code lists each one in the slash menu. Mostly you use their names to steer. Each name points at a complete rule that the agent reads in full when it applies it, so one phrase redirects the work more precisely than a paragraph of instructions.
+You rarely invoke a principle, and Claude Code leaves them out of the slash menu. Mostly you use their names to steer. Each name points at a complete rule that the agent reads in full when it applies it, so one phrase redirects the work more precisely than a paragraph of instructions.
 
 ## Steering in practice
 

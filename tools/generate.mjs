@@ -34,9 +34,9 @@
 // Also validated: each RUNTIMES row's packaging, through the row's `validate`
 // (tools/runtimes.mjs), and every hooks file, the Claude Code plugin's and the
 // ones each row's manifest names. docs/reference.md's "Slash commands" table
-// must hold one row per public skill (every Agent Skill but the principle-*
-// leaves); a skill without a row or a row without a skill fails by name. The
-// skills hooks/session-start-context.md names must equal MODEL_ENTRY_SKILLS.
+// must hold one row per public skill (every Agent Skill not marked
+// user-invocable: false); a skill without a row or a row without a skill
+// fails by name.
 
 import {
   existsSync,
@@ -49,18 +49,17 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, posix, relative, sep } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-import { code, codeList, isMain, PLUGIN, SKILLS } from "./plugin.mjs";
+import { code, codeList, isMain, PLUGIN, repoRelative, SKILLS } from "./plugin.mjs";
 import { PLATFORM_ADAPTATION_OPEN, platformAdaptation, ROUTING_MANDATE, RUNTIMES, roleSkills, stampRouting } from "./runtimes.mjs";
 import { markdownFiles, pathIsInside, validateProsePaths, validateSkillsTree, walk } from "./validate-skills.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
-const repoRelative = (root, file) => relative(root, file).split(sep).join("/");
 
 export const VERSIONED_MANIFESTS = [
   ".claude-plugin/marketplace.json",
@@ -88,6 +87,7 @@ export const PORTABLE_ASSETS = [
 export const OWNED_DIRS = [
   `${SKILLS}/poteto-mode/references/agents`,
   `${SKILLS}/poteto-mode/references/licenses`,
+  `${PLUGIN}/vibe/ai.mistral.vibe/agents`,
 ];
 
 // Codex's per-skill metadata, planned for every principle leaf.
@@ -105,26 +105,30 @@ export function stampVersion(text, version, file) {
   return text.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${version}"`);
 }
 
-// The lines outside fenced code blocks. A fence opens at three or more
+// Yield each prose line or fenced block with its source line offsets.
+// A fence opens at three or more
 // backticks or tildes indented at most three spaces, and closes at the next
 // line that holds nothing but at least as many of the same character.
-function outsideFences(lines) {
-  let fence = null;
-  return lines.filter((line) => {
-    const [, mark, after] = line.match(/^ {0,3}(`{3,}|~{3,})(.*)/) ?? [];
-    if (fence) {
-      if (mark?.startsWith(fence) && !after.trim()) fence = null;
-      return false;
+function* markdownBlocks(lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const start = i;
+    const line = lines[i];
+    const fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!fence) {
+      yield { line, start };
+      continue;
     }
-    if (mark) fence = mark;
-    return !mark;
-  });
+    const closing = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
+    i++;
+    while (i < lines.length && !closing.test(lines[i])) i++;
+    yield { line, start, close: i };
+  }
 }
 
 // Plugin auto-update installs by version number (CONTRIBUTING, Releasing), so
 // a CHANGES entry whose VERSION bump was forgotten ships nothing.
 export function assertChangesHeading(changelog, version) {
-  const lines = outsideFences(changelog.split("\n"));
+  const lines = [...markdownBlocks(changelog.split("\n"))].filter((block) => block.close === undefined).map((block) => block.line);
   const current = lines.find((line) => line.startsWith(`## ${version} `));
   if (!current) throw new Error(`CHANGES.md has no "## ${version} - <title>" heading`);
   // An entry is a heading whose first word carries a version, at any level or
@@ -175,12 +179,19 @@ export function agentSkills(skillsDir) {
     if (description.length > 1024) {
       throw new Error(`${path}: description exceeds the portable Agent Skills limit of 1024 characters`);
     }
-    // The flag makes the Skill tool refuse the skill, so the skills the
-    // routing hooks name for the Skill tool must not carry it (CHANGES 0.9.8).
-    if (MODEL_ENTRY_SKILLS.includes(name) && front["disable-model-invocation"] === true) {
-      throw new Error(`${path}: the routing hooks invoke ${name} with the Skill tool, so it cannot carry disable-model-invocation: true (CHANGES 0.9.8)`);
+    // CHANGES 0.9.8: on a skill the flag makes the Skill tool refuse the
+    // invocation outright, which breaks the SessionStart mandate. Upstream
+    // ships it on every skill; the sync derivation strips it.
+    if (front["disable-model-invocation"] === true) {
+      throw new Error(`${path}: disable-model-invocation: true breaks model-initiated entry (CHANGES 0.9.8)`);
     }
-    skills.push({ name, description, userInvocable: front["user-invocable"] !== false });
+    const userInvocable = front["user-invocable"] !== false;
+    // CHANGES 0.9.9: principle leaves are read by path from poteto-mode and
+    // stay out of the slash menu.
+    if (name.startsWith("principle-") && userInvocable) {
+      throw new Error(`${path}: principle leaves carry user-invocable: false (CHANGES 0.9.9)`);
+    }
+    skills.push({ name, description, userInvocable });
   }
   return skills;
 }
@@ -199,15 +210,6 @@ export function validatePluginLayout(pluginRoot) {
   // directory instead.
   if (existsSync(join(pluginRoot, "plugin.json"))) {
     throw new Error(`${PLUGIN}/plugin.json exists; Codex then skips the hooks .codex-plugin/plugin.json names (#265)`);
-  }
-  // The routing mandate names skills for the Skill tool, and only
-  // MODEL_ENTRY_SKILLS stay invocable by it.
-  const mandate = join(pluginRoot, "hooks/session-start-context.md");
-  if (existsSync(mandate)) {
-    const named = [...new Set([...readFileSync(mandate, "utf8").matchAll(/`pstack:([a-z0-9-]+)`/g)].map((m) => m[1]))];
-    if (named.join() !== MODEL_ENTRY_SKILLS.join()) {
-      throw new Error(`${PLUGIN}/hooks/session-start-context.md names ${named.join(", ")}, but MODEL_ENTRY_SKILLS in tools/generate.mjs is ${MODEL_ENTRY_SKILLS.join(", ")}; change both together`);
-    }
   }
   // An "agents" list replaces Claude Code's default agents/ directory, so it
   // would drop every agent it fails to name.
@@ -251,12 +253,11 @@ export function validatePluginLayout(pluginRoot) {
   }
 }
 
-// A public skill is any Agent Skill but the principle-* leaves, which
-// poteto-mode reads by path. Each has a row in the reference slash-command
-// table.
+// A public skill is any Agent Skill not marked user-invocable: false (the
+// principle-* leaves). Each has a row in the reference slash-command table.
 export function publicSkills(skillsDir) {
   return agentSkills(skillsDir)
-    .filter((skill) => skill.userInvocable && !skill.name.startsWith("principle-"))
+    .filter((skill) => skill.userInvocable)
     .map(({ name }) => name);
 }
 
@@ -308,13 +309,16 @@ export const section = (title) => (lines) => {
 // heading. The ordinal is not part of the anchor, so inserting a step above it
 // does not move the region.
 export const fenceUnder = (title, lang) => (lines) => {
-  const heading = "### " + title;
-  const step = lines.findIndex((l) => l.replace(/^### \d+\. /, "### ") === heading);
-  if (step === -1) return null;
-  const open = lines.indexOf("```" + lang, step);
-  if (open === -1) return null;
-  const close = lines.indexOf("```", open + 1);
-  return close === -1 ? null : [open + 1, close];
+  let inStep = false;
+  for (const { line, start, close } of markdownBlocks(lines)) {
+    if (close !== undefined) {
+      if (inStep && line === "```" + lang) return close < lines.length ? [start + 1, close] : null;
+    } else if (/^ {0,3}#{1,3}(?:\s|$)/.test(line)) {
+      if (inStep) return null;
+      inStep = line.replace(/^### \d+\. /, "### ") === "### " + title;
+    }
+  }
+  return null;
 };
 
 // The rows under a markdown table header (header line, separator, then every
@@ -602,17 +606,12 @@ export function loadModels(root = repo) {
 // continuation lines and blank paragraphs.
 const CURSOR_ONLY_KEYS = /^(?:mode|icon|color|reminder|is_background):/;
 
-// The skills the routing hooks tell the model to invoke with the Skill tool:
-// poteto-mode, then each direct entry that session-start-context.md lists.
-// Every other skill keeps upstream's invocation flags, so Claude Code lists
-// it to the model only when upstream does, and poteto-mode reads it by path.
-export const MODEL_ENTRY_SKILLS = ["poteto-mode", "tdd", "architect", "how", "why", "arena", "interrogate"];
-
 // The port's frontmatter for an upstream skill or plugin agent: `name` is the
 // skill's directory or the agent's file name, which is how Claude Code
-// registers it; Cursor-only keys go. Upstream's disable-model-invocation: true
-// stays, except on MODEL_ENTRY_SKILLS, where it would make the Skill tool
-// refuse the hook's call (CHANGES 0.9.8).
+// registers it; Cursor-only keys go. Upstream ships
+// disable-model-invocation: true on every skill; the port drops it on public
+// skills and swaps it for user-invocable: false on principle leaves (CHANGES
+// 0.9.8, 0.9.9).
 function portFrontmatter(file, text) {
   const skill = file.match(/^plugins\/pstack\/skills\/([^/]+)\/SKILL\.md$/)?.[1];
   const name = skill ?? file.match(/^plugins\/pstack\/agents\/([^/]+)\.md$/)?.[1];
@@ -625,8 +624,9 @@ function portFrontmatter(file, text) {
     if (!dropping) kept.push(line.startsWith("name:") ? `name: ${name}` : line);
   }
   const head = kept.join("\n");
-  if (!MODEL_ENTRY_SKILLS.includes(skill)) return head + body;
-  return head.replace("\ndisable-model-invocation: true\n", "\n") + body;
+  if (!skill) return head + body;
+  const swap = skill.startsWith("principle-") ? "\nuser-invocable: false\n" : "\n";
+  return head.replace("\ndisable-model-invocation: true\n", swap) + body;
 }
 
 // The port's derivation of an upstream file, as tools/sync.mjs applies it
@@ -866,6 +866,52 @@ export function validateHooks(hooksJson, { statOf, file = "hooks/hooks.json", ro
 // computed from the sources under `root` without writing. Any other entry in
 // an owned directory is an orphan. Throws when a source cannot be planned.
 // Without `models`, plan loads the model policy from `root` itself.
+// The Claude agents, as Vibe's native plugin format needs them: the frontmatter
+// name and description, and the body after the frontmatter as instructions.
+export function claudeAgents(root) {
+  const dir = `${PLUGIN}/agents`;
+  return readdirSync(join(root, dir))
+    .filter((file) => file.endsWith(".md"))
+    .sort()
+    .map((file) => {
+      const text = readFileSync(join(root, dir, file), "utf8");
+      const front = text.match(/^---\n([\s\S]*?)\n---\n/);
+      if (!front) throw new Error(`${dir}/${file}: no frontmatter`);
+      const name = front[1].match(/^name:\s*(.+)$/m)?.[1]?.trim();
+      const description = front[1].match(/^description:\s*(.+)$/m)?.[1]?.trim();
+      if (!name || !description) throw new Error(`${dir}/${file}: frontmatter needs name and description`);
+      return { file: `${dir}/${file}`, name, description, instructions: text.slice(front[0].length).trim() };
+    });
+}
+
+// Vibe caps a subagent description at 300 characters. Cut at the last sentence
+// that fits, and refuse a first sentence that does not, so a human shortens the
+// source rather than the generator inventing a description.
+export function vibeDescription(description, file) {
+  if (description.length <= 300) return description;
+  let out = "";
+  for (const sentence of description.match(/[^.!?]+[.!?]+/g) ?? []) {
+    if ((out + sentence).trim().length > 300) break;
+    out += sentence;
+  }
+  out = out.trim();
+  if (!out) throw new Error(`${file}: the first sentence exceeds Vibe's 300-character description limit`);
+  return out;
+}
+
+// One Vibe subagent document. JSON string escaping is a subset of TOML's basic
+// string escapes, so the instructions survive quotes, backslashes and newlines.
+export function vibeAgentToml({ file, name, description, instructions }) {
+  return [
+    `# Generated from ${file} by tools/generate.mjs.`,
+    "schema_version = 1",
+    'agent_type = "subagent"',
+    `description = ${JSON.stringify(vibeDescription(description, file))}`,
+    `instructions = ${JSON.stringify(instructions)}`,
+    "",
+  ].join("\n");
+}
+
 export function plan(root, models) {
   const read = (rel) => readFileSync(join(root, rel), "utf8");
   const version = read("VERSION").trim();
@@ -924,6 +970,9 @@ export function plan(root, models) {
     put(path, read(source));
   }
   put(`${PLUGIN}/LICENSE`, read("LICENSE"));
+  for (const agent of claudeAgents(root)) {
+    put(`${PLUGIN}/vibe/ai.mistral.vibe/agents/${agent.name}.toml`, vibeAgentToml(agent));
+  }
   return { files, ownedDirs: OWNED_DIRS };
 }
 
@@ -1043,7 +1092,7 @@ export function problems(root, models) {
   // Windows stat modes cannot represent the POSIX execute bits; Unix checks
   // still verify them, and every host checks that the hook paths exist.
   const checkExecutable = process.platform !== "win32";
-  for (const packaged of packages) attempt(() => packaged.runtime.validate({ ...packaged, read, pathExists, statOf, checkExecutable, agentSkills: (dir) => agentSkills(join(root, dir)) }));
+  for (const packaged of packages) attempt(() => packaged.runtime.validate({ ...packaged, read, pathExists, statOf, checkExecutable, agentSkills: (dir) => agentSkills(join(root, dir)), readdir: (rel) => readdirSync(join(root, rel)) }));
   attempt(() => validatePluginLayout(pluginRoot));
   attempt(() => validateAgentFrontmatter(pluginRoot));
   const hooksFiles = [

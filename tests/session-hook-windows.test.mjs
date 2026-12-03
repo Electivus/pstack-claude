@@ -19,6 +19,9 @@ const codex = hookOf(JSON.parse(read(".codex-plugin/plugin.json")).hooks);
 const copilot = hookOf(JSON.parse(read(".github/plugin/plugin.json")).hooks);
 const claude = hookOf("hooks/hooks.json");
 const muse = MUSE_HOOKS.find((hook) => hook.id === "session-start").command;
+const agy = JSON.parse(read("hooks.json"))["pstack-routing"].SessionStart[0].command;
+const agyMandate = read("hooks/session-start-agy.md");
+const vibe = Bun.TOML.parse(read("vibe/ai.mistral.vibe/hooks.toml")).hooks[0].command;
 const mandate = read("hooks/session-start-context.md");
 const museMandate = read("hooks/session-start-muse.md");
 // The note as the hook prints it, line ending included.
@@ -61,9 +64,9 @@ function run({ via, command, sheet, sheetAt, env = {}, context }) {
     const text = typeof command === "string" ? command.replaceAll(/\$\{[A-Z_]+_PLUGIN_ROOT\}/g, plugin) : command;
     const result =
       via === "cmd"
-        ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", text], { env: vars, windowsVerbatimArguments: true })
+        ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", text], { cwd: plugin, env: vars, windowsVerbatimArguments: true })
         : via === "bash"
-          ? spawnSync(gitBash, ["-c", command], { env: { ...vars, CLAUDE_PLUGIN_ROOT: plugin } })
+          ? spawnSync(gitBash, ["-c", command], { env: { ...vars, CLAUDE_PLUGIN_ROOT: plugin, PLUGIN_ROOT: plugin } })
           : spawnSync(text[0], text.slice(1), { cwd: plugin, env: { ...vars, MUSE_PLUGIN_ROOT: plugin } });
     if (result.error) throw result.error;
     return { status: result.status, out: result.stdout.toString("utf8"), err: result.stderr.toString("utf8") };
@@ -121,7 +124,7 @@ describe.skipIf(!onWindows)("Windows SessionStart hook without PowerShell", () =
   test("fails on an unknown runtime", () => {
     const r = run({ via: "cmd", command: codex.command.replace(/ codex$/, " cursor") });
     expect({ status: r.status, out: r.out, err: r.err.trimEnd() }).toEqual({
-      status: 2, out: "", err: "session-start.mjs: unknown runtime 'cursor' (expected agy, claude, codex, copilot, or muse)",
+      status: 2, out: "", err: "session-start.mjs: unknown runtime 'cursor' (expected agy, claude, codex, copilot, muse, or vibe)",
     });
   });
 
@@ -148,6 +151,27 @@ describe.skipIf(!onWindows)("Windows SessionStart hook without PowerShell", () =
     expect(run({ via: "argv", command: muse, sheet: "session hook: off\n", sheetAt, env: ({ fixture }) => ({ XDG_CONFIG_HOME: join(fixture, "xdg") }) }).out).toBe("");
     expect(run({ via: "argv", command: muse, env: { USERPROFILE: undefined } })).toEqual({ status: 0, out: museMandate, err: "" });
   });
+
+  // Antigravity runs its command through cmd in the plugin root.
+  test("Antigravity's command runs through cmd and adds the sheet's role lines", () => {
+    const sheetAt = inProfile(".gemini", "config", "pstack-models.md");
+    const note = read("hooks/session-start-agy-sheet.md").trimEnd();
+    const message = (r) => JSON.parse(r.out).injectSteps[0].systemMessage.systemMessage;
+    expect(message(run({ via: "cmd", command: agy }))).toBe(agyMandate.trimEnd());
+    const sheet = Buffer.from("\ufeffbug-fix: pro\r\ninterrogate reviewers: flash_lite, inherit\r\n", "utf16le");
+    expect(message(run({ via: "cmd", command: agy, sheet, sheetAt }))).toBe(`${agyMandate.trimEnd()}\n\n${note}\nbug-fix: pro\ninterrogate reviewers: flash_lite, inherit`);
+    expect(run({ via: "cmd", command: agy, sheet: "session hook: off\r\n", sheetAt })).toEqual({ status: 0, out: "{}\n", err: "" });
+  });
+
+  // Under Git Bash, VIBE_HOME holds a drive-letter path, and a hook that
+  // ignored it would find no sheet in the user's home and inject the mandate.
+  for (const [label, slash] of [["backslashes", "\\"], ["forward slashes", "/"]]) {
+    test.skipIf(!existsSync(gitBash) && !required)(`Vibe's command reads the sheet from a drive-letter VIBE_HOME written with ${label}`, () => {
+      const sheetAt = ({ fixture }) => join(fixture, "vibe home", "pstack-models.md");
+      const env = ({ fixture }) => ({ VIBE_HOME: join(fixture, "vibe home").replaceAll("\\", slash) });
+      expect(run({ via: "bash", command: vibe, sheet: "session hook: off\n", sheetAt, env })).toEqual({ status: 0, out: "", err: "" });
+    });
+  }
 
   test.skipIf(!existsSync(gitBash) && !required)("Claude Code's command runs through Git Bash", () => {
     expect(run({ via: "bash", command: claude.command })).toEqual({ status: 0, out: mandate, err: "" });

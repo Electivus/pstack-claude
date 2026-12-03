@@ -147,6 +147,17 @@ export const RUNTIMES = [
     validate: ({ manifest, pathExists }) => validateOpenCodePackage(manifest, { pathExists }),
     routing: { file: `${PLUGIN}/hooks/session-start-opencode.md`, skill: (name) => `pstack-${name}` },
   },
+  {
+    name: "Vibe",
+    mapping: "vibe-tools.md",
+    modelNames: vibeModelNamesSection,
+    skillPreambles: true,
+    // Vibe's native plugin format needs its manifest at the plugin root, so this
+    // build lives under vibe/ and the installer copies it there. It carries the
+    // routing hook and one subagent document per Claude agent.
+    manifest: `${PLUGIN}/vibe/plugin.json`,
+    validate: validateVibeBuild,
+  },
 ].map((runtime) => ({
   ...runtime,
   tools: `${SKILLS}/poteto-mode/references/${runtime.mapping}`,
@@ -281,15 +292,14 @@ export const VSCODE_ROUTING_BUDGET = 3000;
 export const ROUTING_MANDATE = `${PLUGIN}/hooks/session-start-context.md`;
 const ROUTING_OPEN = "when a task meets any of these:";
 const ROUTING_DIRECT = "When the intent is already specific";
-const ROUTING_CLOSE = "Most pstack skills load only when";
 
 // The block every copy shares with the mandate: the lines after the one that
-// ends with ROUTING_OPEN, through the line that starts with ROUTING_CLOSE.
+// ends with ROUTING_OPEN, through the direct-entry line.
 function routingBlock(lines, file) {
   const open = lines.findIndex((line) => line.endsWith(ROUTING_OPEN));
-  const close = lines.findIndex((line, i) => open !== -1 && i > open && line.startsWith(ROUTING_CLOSE));
+  const close = lines.findIndex((line, i) => open !== -1 && i > open && line.startsWith(ROUTING_DIRECT));
   if (close === -1) {
-    throw new Error(`${file}: no routing block from a line ending "${ROUTING_OPEN}" to a line starting "${ROUTING_CLOSE}"`);
+    throw new Error(`${file}: no routing block from a line ending "${ROUTING_OPEN}" to a line starting "${ROUTING_DIRECT}"`);
   }
   return [open + 1, close + 1];
 }
@@ -641,6 +651,47 @@ export function openCodeModelNamesSection(models) {
   );
 }
 
+// Vibe's native plugin format needs its manifest at the plugin root, so the
+// installer copies this build's manifest and ai.mistral.vibe directory there.
+// The build carries the routing hook and one subagent document per Claude agent.
+export function validateVibeBuild({ manifest, read, pathExists, readdir }) {
+  const at = `${PLUGIN}/vibe/plugin.json`;
+  if (manifest.name !== "pstack") throw new Error(`${at}: expected pstack name`);
+  if (manifest.extensions?.["ai.mistral.vibe"]?.schemaVersion !== 1) {
+    throw new Error(`${at}: extensions["ai.mistral.vibe"].schemaVersion must be 1`);
+  }
+  const hooks = `${PLUGIN}/vibe/ai.mistral.vibe/hooks.toml`;
+  if (!pathExists(hooks)) throw new Error(`${at}: ${hooks} is missing`);
+  const text = read(hooks);
+  if (!text.includes('type = "session_start"')) throw new Error(`${hooks}: expected a session_start hook`);
+  if (!text.includes("hooks/session-start.mjs")) throw new Error(`${hooks}: the hook must run hooks/session-start.mjs`);
+  const agents = readdir(`${PLUGIN}/vibe/ai.mistral.vibe/agents`).filter((file) => file.endsWith(".toml"));
+  const claude = readdir(`${PLUGIN}/agents`).filter((file) => file.endsWith(".md"));
+  if (agents.length !== claude.length) {
+    throw new Error(
+      `${PLUGIN}/vibe/ai.mistral.vibe/agents: ${agents.length} subagent documents for ${claude.length} Claude agents`,
+    );
+  }
+}
+
+export function vibeModelNamesSection(models) {
+  return (
+    "Claude Code model aliases are not Vibe model aliases. Vibe names a model in a `[[models]]` entry of `config.toml`, " +
+    "and `agents.spawn` has no model field: a child runs on the session's model, or on the `active_model` of the agent " +
+    "configuration its `config_name` names.\n\n" +
+    "- The model sheet is `${VIBE_HOME:-~/.vibe}/pstack-models.md`. Vibe loads no sheet by itself, so reference it from " +
+    "`AGENTS.md` in that directory to have it in every session. Before a skill that needs a role model " +
+    `(${roleSkills(models).map(code).join(", ")}), read it.\n` +
+    "- Express a role's model as an agent configuration under `${VIBE_HOME:-~/.vibe}/agents/` whose `active_model` names an alias from " +
+    "`config.toml`, and pass that configuration's name as `config_name`. There is no per-call model or effort field.\n" +
+    `- Roles that default to the worker model (${tierRoles(models, "worker")}): the worker model the user chose.\n` +
+    `- Roles that default to the strongest model (${tierRoles(models, "strongest")}): the strongest model the user chose.\n` +
+    `- Diverse-model panels (${panelSkills(models)}): the adversarial signal comes from model diversity, so spawn each ` +
+    "panel member from a configuration on a different model. If only one model is configured, report that diversity was reduced.\n\n" +
+    "`/setup-pstack` writes the sheet. On Vibe, list the aliases in `config.toml` and write only those."
+  );
+}
+
 const agyScript = "hooks/session-start.mjs";
 const agyCommand = `node ./${agyScript} agy`;
 export const AGY_HOOKS = {
@@ -660,17 +711,29 @@ export function validateAgyManifest(manifest, { claude, read, statOf }) {
 
 export function agyModelNamesSection(models) {
   return (
-    "Skills name Claude Code model aliases in their Models sections. On Antigravity (`agy`), `invoke_subagent`'s " +
-    "`Model` parameter accepts `inherit` (default, uses the parent's model), `flash_lite`, `flash`, and `pro`.\n\n" +
-    "- The model sheet is `~/.gemini/config/pstack-models.md`. Before a skill that needs a role model " +
-    `(${roleSkills(models).map(code).join(", ")}), read it. With no sheet, read \`setup-pstack\`'s \`SKILL.md\` ` +
-    "and finish it first.\n" +
-    "- Pass the role's model as `Model` on `invoke_subagent`. For `inherit-parent` or `auto`, omit `Model`.\n" +
-    `- Roles that default to the worker model (${tierRoles(models, "worker")}): the worker model the user chose.\n` +
-    `- Roles that default to the strongest model (${tierRoles(models, "strongest")}): the strongest model the user chose.\n` +
-    `- Diverse-model panels (${panelSkills(models)}): the adversarial ` +
-    "signal comes from model diversity. Use distinct available models and report when the panel shares a model family.\n\n" +
-    "`/setup-pstack` writes the sheet. Antigravity accepts `flash_lite`; the Copilot sheet checker rejects underscores " +
+    "Skills name Claude Code model aliases in their Models sections. Those aliases do not resolve on Antigravity (`agy`). " +
+    "Antigravity's `invoke_subagent` `Model` parameter accepts only the tier values `inherit` (the default, which uses " +
+    "the parent session's active model), `flash_lite`, `flash`, and `pro`. It does not accept specific models such as " +
+    "Gemini 4 Argon, Carbon, or Neon, nor other model families. Passing `pro`, `flash`, or `flash_lite` routes " +
+    "subagents to fixed tier models instead of the parent session's active model.\n\n" +
+    "- The model sheet is `~/.gemini/config/pstack-models.md`. It sits behind Antigravity's system protection boundary, " +
+    "so outside `/setup-pstack`, do not read or write it directly from agent tools. The plugin's `SessionStart` " +
+    "hook reads it and appends any valid role lines to the session context as the user's saved pstack model choices. Take role overrides from that " +
+    "block (or from `AGENTS.md` / `GEMINI.md` when pasted there).\n" +
+    `- When no saved role override is present for a role-model skill (${roleSkills(models).map(code).join(", ")}), ` +
+    "omit `Model` (equivalent to `inherit`) so subagents run on the parent session's active model. Do not run " +
+    "`setup-pstack` just because no sheet is injected, and do not pass `pro`, `flash`, or `flash_lite` unless a " +
+    "saved role line or the user explicitly asks for that tier.\n" +
+    "- Pass a saved role's tier as `Model` on `invoke_subagent`. For `inherit`, `inherit-parent`, or `auto`, omit `Model`.\n" +
+    `- Roles that default to the worker model (${tierRoles(models, "worker")}) or strongest model (${tierRoles(models, "strongest")}): ` +
+    "omit `Model` (`inherit`) unless the user configured an explicit tier override.\n" +
+    `- Diverse-model panels (${panelSkills(models)}): the adversarial signal comes from model diversity, which ` +
+    "`invoke_subagent` cannot provide because it cannot select distinct model families or specific Gemini 4 models. " +
+    "Do not fan out across `pro`, `flash`, and `flash_lite` to simulate diversity unless the user configured those " +
+    "tiers in the sheet: keep the panel on the parent model (omit `Model`) and report that model diversity was not " +
+    "established.\n\n" +
+    "`/setup-pstack` prints or updates the sheet when the user asks to configure explicit tier overrides or turn off " +
+    "the `SessionStart` hook. Antigravity accepts `flash_lite`; the Copilot sheet checker rejects underscores " +
     "in model IDs and does not apply to Antigravity."
   );
 }
