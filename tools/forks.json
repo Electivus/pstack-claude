@@ -134,7 +134,7 @@
     },
     "plugins/pstack/skills/poteto-mode/scripts/bootstrap.ts": {
       "kind": "policy",
-      "why": "Exits with a clear message when run without bun and installs production dependencies only.",
+      "why": "Exits with a clear message when run without Bun and installs locked production dependencies in the user cache, so runtime installs do not change the Codex plugin bundle.",
       "since": "0.9.11",
       "upstream": "not-proposed"
     },
@@ -152,7 +152,7 @@
     },
     "plugins/pstack/skills/poteto-mode/scripts/watch-pr/cli.ts": {
       "kind": "policy",
-      "why": "Threads one WatchDeadline through discovery, commands, and polling, reports a deadline verdict instead of throwing, rejects an --interval longer than one timer can sleep, and says in its help that --interval does not shorten the 60 second no-checks confirmation and that exit 0 from --status-only does not mean ready. Adds the repeatable --expect-app option, checked as a GitHub App slug, which names the apps whose queued suite with no runs counts as pending. Accepts the PR number as a positional argument as well as `--pr`, refuses two different numbers and a second positional by naming `--pr <number>`, and wraps only the GraphQL reader in `advisoryReader` before the REST fallback. Adds the --head option, checked as a 7 to 40 digit commit SHA and refused with --stack or --queued-stack, which names the commit just pushed. Accepts `--repo owner/repo` as well as a bare repository name, and refuses a value of any other shape or an --owner that names a different owner.",
+      "why": "Threads one WatchDeadline through discovery, commands, and polling, reports a deadline verdict instead of throwing, rejects an --interval longer than one timer can sleep, and says in its help that --interval does not shorten the 60 second no-checks confirmation and that exit 0 from --status-only does not mean ready. Reads through FallbackGitHubReader, which switches to the cloud-session REST reader at the first GraphQL refusal. Adds the repeatable --expect-app option, checked as a GitHub App slug, which names the apps whose queued suite with no runs counts as pending. Accepts the PR number as a positional argument as well as `--pr`, refuses two different numbers and a second positional by naming `--pr <number>`, and wraps only the GraphQL reader in `advisoryReader` before the REST fallback. Adds the --head option, checked as a 7 to 40 digit commit SHA and refused with --stack or --queued-stack, which names the commit just pushed. Accepts `--repo owner/repo` as well as a bare repository name, and refuses a value of any other shape or an --owner that names a different owner. Loads Commander from the user cache prepared by the CLI wrapper.",
       "since": "0.9.24",
       "upstream": "not-proposed"
     },
@@ -242,7 +242,7 @@
     },
     "plugins/pstack/skills/reflect/SKILL.md": {
       "kind": "port-feature",
-      "why": "Finds the session transcript with the port's find-transcript.mjs under the Claude Code projects directory that claude-project-dir.mjs prints, so a reflect run can read turns compacted out of its context, and edits a skill copy under the Claude Code skills directories. Before approval it says that the copy of a pstack skill is a separate skill, which pstack's routing can keep bypassing. It also points the run at the session's subagent transcripts, which the finder prints after the session's own.",
+      "why": "Finds the session transcript with the port's find-transcript.mjs under the Claude Code projects directory that claude-project-dir.mjs prints, so a reflect run can read turns compacted out of its context, and edits a skill copy under the Claude Code skills directories. Before approval it says that the copy of a pstack skill is a separate skill, which pstack's routing can keep bypassing. It also points the run at the session's subagent transcripts, which the finder prints after the session's own, indexes a transcript too large to read in full with index-transcript.mjs, answers a decision question in the request after the findings, and edits an existing project or personal skill in place.",
       "since": "0.1.0",
       "upstream": "not-proposed"
     },

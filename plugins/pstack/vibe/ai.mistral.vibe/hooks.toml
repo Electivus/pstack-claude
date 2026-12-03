@@ -1,0 +1,10 @@
+# Vibe reads this file only through the native manifest the installer copies to
+# the plugin root. The hook prints the poteto-mode mandate as
+# hook_specific_output.additional_context, which Vibe adds to the session's next
+# user message. Vibe sets PLUGIN_ROOT and runs a plugin hook in the plugin root.
+[[hooks]]
+name = "pstack-routing"
+type = "session_start"
+command = "node \"$PLUGIN_ROOT/hooks/session-start.mjs\" vibe"
+timeout = 10.0
+description = "Load pstack routing"

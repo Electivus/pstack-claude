@@ -78,6 +78,13 @@ describe("locators", () => {
     expect(spanned(fenceUnder("Write the override sheet", "markdown"), unclosed)).toBeNull();
   });
 
+  test("fenceUnder ignores headings and fences quoted inside examples", () => {
+    const doc = ["~~~~", "### 2. Write the override sheet", "```markdown", "quoted", "```", "~~~~",
+      "### 3. Write the override sheet", "````text", "### Later step", "````", "#### Template",
+      "```markdown", "owned", "```"];
+    expect(spanned(fenceUnder("Write the override sheet", "markdown"), doc)).toEqual(["owned"]);
+  });
+
   test("tableRows spans the consecutive rows with the prefix after the separator", () => {
     const doc = lines("| Subagent | Default model |\n| --- | --- |\n| Reviewer A | x |\n| Reviewer B | y |\n\ntext");
     expect(spanned(tableRows("| Subagent | Default model |", "| Reviewer "), doc)).toEqual([
@@ -117,6 +124,14 @@ describe("regions", () => {
     expect(() => applyRegions("plugins/pstack/skills/swarm/SKILL.md", "# swarm\n\n## Reasoning effort\n", models)).toThrow(
       "plugins/pstack/skills/swarm/SKILL.md: no anchor for the Models section to stamp",
     );
+  });
+
+  test("a missing override-sheet fence leaves the next step's example alone", () => {
+    const file = "plugins/pstack/skills/setup-pstack/SKILL.md";
+    const text = ["## Models", "", "## Steps", "", "### 6. Write the override sheet", "### 7. Wire it in",
+      "", "```markdown", "example to keep", "```", ""].join("\n");
+    expect(() => applyRegions(file, text, models)).toThrow(/no anchor for the .*sheet/);
+    expect(applyRegions(file, text, models, { strict: false })).toContain("example to keep");
   });
 
   test("applyRegions leaves a file the generator does not own untouched", () => {
@@ -477,8 +492,8 @@ describe("lead lines", () => {
     for (const text of ["# X\n\nA.\n", "# X\n\nA."]) expect(stampLeadLine(text, "A.")).toBe(text);
   });
 
-  test("Codex, Copilot, Muse, and Antigravity stamp a preamble on their noted skills, and Pi, VS Code Local agent, MiniMax Code, OpenCode 2, Kimi Code CLI, OMP, Grok Build, and DeepSeek Harness stamp none", () => {
-    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "VS Code Local agent", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2"]);
+  test("Codex, Copilot, Muse, Antigravity, and Vibe stamp noted skill preambles; the other runtimes, including VS Code Local agent and DSH, stamp none", () => {
+    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "VS Code Local agent", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe"]);
     expect(codex.preamble).toBe(
       "On Codex, read the [platform mapping](../poteto-mode/references/codex-tools.md), including its per-skill notes, before following this skill.",
     );
@@ -490,6 +505,9 @@ describe("lead lines", () => {
     );
     expect(RUNTIMES.find((r) => r.name === "Antigravity").preamble).toBe(
       "On Antigravity, read the [platform mapping](../poteto-mode/references/agy-tools.md), including its per-skill notes, before following this skill.",
+    );
+    expect(RUNTIMES.find((r) => r.name === "Vibe").preamble).toBe(
+      "On Vibe, read the [platform mapping](../poteto-mode/references/vibe-tools.md), including its per-skill notes, before following this skill.",
     );
     expect(RUNTIMES.find((r) => r.name === "Kimi Code CLI").preamble).toBeNull();
     expect(pi.preamble).toBeNull();

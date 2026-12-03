@@ -72,12 +72,37 @@ function muse(sheet) {
   return out;
 }
 
+// Antigravity parses stdout as one JSON object with injectSteps. Its sheet sits
+// behind Antigravity's system protection boundary, so the hook adds the
+// sheet's known role lines to the mandate, and the agent never reads the file.
+// Only a role whose entries are all invoke_subagent Model values or pstack
+// aliases reaches the context, rebuilt from its checked entries, so no other
+// text in the sheet does.
+const AGY_MODELS = new Set(["inherit", "inherit-parent", "auto", "flash_lite", "flash", "pro"]);
+function agy(sheet) {
+  let body = text("session-start-agy.md");
+  const values = sheet ? parseSheet(sheet).values : new Map();
+  const roles = ROLES.flatMap((role) => {
+    const entries = values.get(role)?.split(",").map((e) => e.replace(/^[ \t]+|[ \t]+$/g, ""));
+    return entries?.every((e) => AGY_MODELS.has(e)) ? [`${role}: ${entries.join(", ")}`] : [];
+  });
+  if (roles.length) body += `\n\n${text("session-start-agy-sheet.md")}\n${roles.join("\n")}`;
+  return `${JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body } }] })}\n`;
+}
+
+// Vibe reads VIBE_HOME when it is set and expands a leading ~. Vibe runs the
+// hook in the plugin root, so any other relative value would name another
+// directory than Vibe's; it is ignored. Under Git Bash on Windows an absolute
+// value starts with a drive letter.
+function vibeSheet() {
+  const home = process.env.VIBE_HOME ?? "";
+  if (/^(\/|[A-Za-z]:[\\/])/.test(home)) return join(home, "pstack-models.md");
+  if (home === "~" || home.startsWith("~/")) return join(homedir(), home.slice(1), "pstack-models.md");
+  return join(homedir(), ".vibe", "pstack-models.md");
+}
+
 const RUNTIMES = {
-  agy: {
-    sheet: () => join(homedir(), ".gemini", "config", "pstack-models.md"),
-    off: "{}\n",
-    print: () => `${JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text("session-start-agy.md") } }] })}\n`,
-  },
+  agy: { sheet: () => join(homedir(), ".gemini", "config", "pstack-models.md"), off: "{}\n", print: agy },
   claude: { sheet: claudeSheet, print: () => file("session-start-context.md") },
   minimax: {
     // MiniMax Code withholds MINIMAX_DATA_DIR from hooks and its bash tool.
@@ -90,12 +115,18 @@ const RUNTIMES = {
   },
   copilot: { sheet: () => join(process.env.COPILOT_HOME || join(homedir(), ".copilot"), "pstack-models.md"), print: copilot },
   muse: { sheet: () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "muse", "pstack-models.md"), print: muse },
+  // Vibe reads stdout as one JSON object and adds
+  // hook_specific_output.additional_context to the session's next user message.
+  vibe: {
+    sheet: vibeSheet,
+    print: () => `${JSON.stringify({ hook_specific_output: { additional_context: text("session-start-context.md") } })}\n`,
+  },
 };
 
 const name = process.argv[2] === "claude" && process.env.MINIMAX_PLUGIN_ROOT ? "minimax" : process.argv[2];
 const runtime = Object.hasOwn(RUNTIMES, name ?? "") ? RUNTIMES[name] : null;
 if (!runtime) {
-  process.stderr.write(`session-start.mjs: unknown runtime '${process.argv[2] ?? ""}' (expected agy, claude, codex, copilot, or muse)\n`);
+  process.stderr.write(`session-start.mjs: unknown runtime '${process.argv[2] ?? ""}' (expected agy, claude, codex, copilot, muse, or vibe)\n`);
   process.exitCode = 2;
 } else {
   // A sheet that is missing or cannot be decoded leaves injection on.
