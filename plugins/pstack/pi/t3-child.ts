@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 
-import { alive, type ChildExit, type Fate, type HostCheckout } from "./child.ts";
+import { alive, type ChildExit, type Fate, type HostCheckout, type Reaped } from "./child.ts";
 
 const PROTOCOL = "2025-06-18";
 const WAIT_MS = 30_000;
@@ -134,7 +134,12 @@ export class T3Child {
     this.ending = true;
     void this.cancel();
     setTimeout(() => {
-      const late = new Error(`T3 Code had not settled thread ${this.threadId} ${graceMs} ms after the cancel of task ${this.taskId}.`);
+      const { threadId, taskId } = this;
+      const late = new Error(
+        taskId === undefined
+          ? `T3 Code had not answered the launch${threadId === undefined ? "" : ` in thread ${threadId}`} ${graceMs} ms after the stop, so there was no task to cancel. The task that a later answer names is cancelled.`
+          : `T3 Code had not settled thread ${threadId} ${graceMs} ms after the cancel of task ${taskId}.`,
+      );
       this.graceOver.abort(late);
       this.stopWaiting.abort(late);
     }, graceMs).unref();
@@ -259,20 +264,28 @@ async function launchRun(mcp: T3Mcp, { requestId, title, threadId, onWorktree }:
   return { threadId, taskId, runId };
 }
 
-export async function cancelOrphan(orphan: T3Task | T3Request): Promise<boolean> {
+export async function cancelOrphan(orphan: T3Task | T3Request): Promise<Reaped> {
   const session = t3Session();
-  if (!session) return false;
+  if (!session) return "orphan";
   const mcp = new T3Mcp(session);
-  // T3 Code answers a request id it has seen with that launch's task, so a launch whose answer never came is found by sending it again.
-  const task = "taskId" in orphan ? orphan : await launchRun(mcp, orphan, LOST_LAUNCH).catch(() => undefined);
-  if (!task) return false;
+  let task: T3Task;
+  try {
+    // T3 Code answers a request id it has seen with that launch's task, so a launch whose answer never came is found by sending it again.
+    task = "taskId" in orphan ? orphan : await launchRun(mcp, orphan, LOST_LAUNCH);
+  } catch (e) {
+    // A first launch has no thread yet. Read as stopped, its next message would start a second thread beside one that pstack cannot name, so the launch is sent again at the next look.
+    if (orphan.threadId === undefined) return "orphan";
+    // A resume's thread is known and its next message goes there, so the agent is not held for a send that may never pass.
+    return { gaveUp: `The Pi session that resumed this agent ended before T3 Code answered, and pstack could not find the resume's task to cancel it, so thread ${orphan.threadId} may still be running: ${(e as Error).message}` };
+  }
   try {
     await mcp.call(Type.Unknown(), "task_cancel", { taskId: task.taskId, reason: "its Pi session ended" });
     await settled(mcp, task.threadId);
-    return true;
+    return "gone";
   } catch {
     // A task that has already ended needs no cancel, and T3 Code may refuse one for good.
-    return mcp.call(taskResult, "task_status", { taskId: task.taskId }).then(({ status }) => ENDED.has(status), () => false);
+    const ended = await mcp.call(taskResult, "task_status", { taskId: task.taskId }).then(({ status }) => ENDED.has(status), () => false);
+    return ended ? "gone" : "orphan";
   }
 }
 
@@ -281,9 +294,9 @@ type T3Record = { parentPid: number; t3TaskId?: string; t3RequestId?: string; ag
 export const t3Host = {
   fate: ({ t3TaskId, t3RequestId, parentPid }: T3Record): Fate =>
     t3TaskId === undefined && t3RequestId === undefined ? "gone" : parentPid !== process.pid && alive(parentPid) ? "kept" : "orphan",
-  reap: async ({ t3TaskId, t3RequestId, agent }: T3Record): Promise<Fate> => {
+  reap: async ({ t3TaskId, t3RequestId, agent }: T3Record): Promise<Reaped> => {
     const orphan = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : t3RequestId && { requestId: t3RequestId, title: agent.description, threadId: agent.t3ThreadId };
-    return orphan && (await cancelOrphan(orphan)) ? "gone" : "orphan";
+    return orphan ? cancelOrphan(orphan) : "orphan";
   },
   notEnded: ({ t3TaskId, t3RequestId }: T3Record): string => `T3 Code task ${t3TaskId ?? `of launch request ${t3RequestId}`} has not been cancelled`,
 };
