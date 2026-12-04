@@ -292,14 +292,15 @@ export const VSCODE_ROUTING_BUDGET = 3000;
 export const ROUTING_MANDATE = `${PLUGIN}/hooks/session-start-context.md`;
 const ROUTING_OPEN = "when a task meets any of these:";
 const ROUTING_DIRECT = "When the intent is already specific";
+const ROUTING_CLOSE = "Most pstack skills load only when";
 
 // The block every copy shares with the mandate: the lines after the one that
-// ends with ROUTING_OPEN, through the direct-entry line.
+// ends with ROUTING_OPEN, through the line that starts with ROUTING_CLOSE.
 function routingBlock(lines, file) {
   const open = lines.findIndex((line) => line.endsWith(ROUTING_OPEN));
-  const close = lines.findIndex((line, i) => open !== -1 && i > open && line.startsWith(ROUTING_DIRECT));
+  const close = lines.findIndex((line, i) => open !== -1 && i > open && line.startsWith(ROUTING_CLOSE));
   if (close === -1) {
-    throw new Error(`${file}: no routing block from a line ending "${ROUTING_OPEN}" to a line starting "${ROUTING_DIRECT}"`);
+    throw new Error(`${file}: no routing block from a line ending "${ROUTING_OPEN}" to a line starting "${ROUTING_CLOSE}"`);
   }
   return [open + 1, close + 1];
 }
