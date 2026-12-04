@@ -39,12 +39,15 @@ const kill = (pid) => {
 };
 const logged = (dir, name) => (existsSync(join(dir, name)) ? readEntries(join(dir, name)) : []);
 
-function launch(prompt, { script = {}, command = FAKE_PI, args = [], env = {}, cwdName = "work", stalePid, create, repo = false } = {}) {
-  const root = scratchDir();
+// `after` is an earlier run, and this one launches the same agent again, as a message to a finished agent does.
+function launch(prompt, { script = {}, command = FAKE_PI, args = [], env = {}, cwdName = "work", stalePid, create, repo = false, after } = {}) {
+  const root = after?.root ?? scratchDir();
   const cwd = join(root, cwdName);
-  const identity = { sessionDir: join(root, "agents"), sessionId: randomUUID() };
-  mkdirSync(cwd);
-  mkdirSync(identity.sessionDir);
+  const identity = after?.identity ?? { sessionDir: join(root, "agents"), sessionId: randomUUID() };
+  if (!after) {
+    mkdirSync(cwd);
+    mkdirSync(identity.sessionDir);
+  }
   if (stalePid) writeFileSync(join(identity.sessionDir, "a1.pid"), `${stalePid}\n`);
   if (repo) gitRepo(cwd);
   writeFileSync(join(root, "script.json"), JSON.stringify({ pollMs: SETTLE_POLL_MS, ...script }));
@@ -222,6 +225,29 @@ describe("OrcaChild", () => {
     expect(run.leftovers()).toEqual([]);
   });
 
+  test("a tab Orca starts late for a failed launch runs nothing of the agent's next launch, which runs in its own tab", async () => {
+    const failed = launch("first", { script: { lateTab: 1500, failAfter: { "terminal create": "lost" } } });
+    expect(await failed.child.exited).toMatchObject({ settled: false, errorMessage: "lost" });
+    const run = launch("second", { after: failed, script: { lateTab: 3000 } });
+    expect(await run.child.exited).toMatchObject({ settled: true, finalText: "reply to second" });
+    expect(run.pi()).toHaveLength(1);
+    const [{ pid }] = run.pi();
+    expect(run.started).toEqual([pid]);
+    expect(alive(pid)).toBe(false);
+    expect(run.leftovers()).toEqual([]);
+  }, 15_000);
+
+  test("a tab Orca starts late for a failed launch does not keep the next launch, whose terminal create fails too, from ending its own pi", async () => {
+    const failed = launch("first", { script: { lateTab: 1500, failAfter: { "terminal create": "lost" } } });
+    expect(await failed.child.exited).toMatchObject({ settled: false, errorMessage: "lost" });
+    const run = launch("second", { after: failed, script: { login: true, hang: true, slow: { "terminal create": 3000 }, failAfter: { "terminal create": "lost again" } } });
+    expect(await run.child.exited).toMatchObject({ settled: false, errorMessage: "lost again" });
+    expect(run.pi()).toHaveLength(2);
+    const [{ pid }, { tool }] = run.pi();
+    expect([alive(pid), alive(tool)]).toEqual([false, false]);
+    expect(run.leftovers()).toEqual([]);
+  }, 15_000);
+
   test("a terminal create that fails before the script starts leaves alone the process an earlier launch's pid file names", async () => {
     const decoy = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
     try {
@@ -298,6 +324,16 @@ describe("OrcaChild", () => {
     expect(run.started).toHaveLength(1);
     expect(run.pi()).toEqual([]);
     expect(run.leftovers()).toEqual([]);
+  }, 15_000);
+
+  test("a signal before Orca has answered terminal create, as when the parent exits, reaches a pi the tab has already started", async () => {
+    const run = launch("x", { script: { login: true, hang: true, slow: { "terminal create": 3000 } } });
+    await waitFor(() => run.pi().length === 2);
+    const [{ pid }, { tool }] = run.pi();
+    run.child.signal("SIGTERM");
+    await waitFor(() => !alive(pid) && !alive(tool));
+    expect(run.leftovers()).toEqual([]);
+    await run.child.exited;
   }, 15_000);
 
   test("end before the terminal is created ends it as soon as it is", async () => {

@@ -42,8 +42,10 @@ if (command === "worktree create") {
   answer({ worktree: { ...made, head: value("base-branch") } });
 } else if (command === "terminal create") {
   // Orca's macOS app runs the command in a child of login, which leads the tab's process group.
-  const shell = script.login ? ["-c", 'sh -c "$0"; :', value("command")] : ["-c", value("command")];
-  const terminal = spawn("sh", shell, { detached: true, stdio: "ignore", env: { PATH: process.env.PATH, ORCA_PANE_KEY: "child-pane" } });
+  const run = script.login ? 'sh -c "$0"; :' : 'exec sh -c "$0"';
+  // Orca can start a tab's command well after terminal create has failed or timed out.
+  const late = script.lateTab ? `sleep ${script.lateTab / 1000} && ` : "";
+  const terminal = spawn("sh", ["-c", late + run, value("command")], { detached: true, stdio: "ignore", env: { PATH: process.env.PATH, ORCA_PANE_KEY: "child-pane" } });
   terminal.unref();
   answer({ terminal: { handle: "term_child", processId: terminal.pid } });
 } else if (command === "terminal send") {
