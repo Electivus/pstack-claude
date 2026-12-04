@@ -11,6 +11,7 @@ import type { AgentParams } from "./agent-tools.ts";
 import { type Activity, type AgentChild, alive, type ChildExit, type Fate, type HostCheckout, PiChild, type Reaped, terminateGroup } from "./child.ts";
 import { HcChild, pidOfTerminal } from "./hc-child.ts";
 import { OrcaChild, opensTabs, orcaSession } from "./orca-child.ts";
+import { systemPromptOf } from "./poteto-agent.ts";
 import { t3Brief, T3_ENV_REMOVED, T3Child, t3Host, t3Session, type T3Task } from "./t3-child.ts";
 import { loadAgentTypes } from "./agent-files.ts";
 import { checkEffort, DEPTH_FLAG, GENERAL_PURPOSE, InvalidValueError, projectRoot, PSTACK_STATE_DIR, readSheet, resolveModel, type Settings } from "./config.ts";
@@ -433,7 +434,7 @@ export class AgentRunner {
     const body = loadAgentTypes(this.settings).get(identity.subagentType)?.body;
     if (!body) throw new Error(`Agent ${identity.id} has lost its system prompt file, and its type "${identity.subagentType}" no longer provides one.`);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, body, { mode: 0o600 });
+    writeFileSync(file, systemPromptOf({ type: identity.subagentType, body }, this.pi.getCommands(), this.settings.pluginRoot), { mode: 0o600 });
   }
 
   private finish(identity: AgentIdentity, run: Run, exit: ChildExit): EndedRecord {

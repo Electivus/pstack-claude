@@ -248,7 +248,7 @@ suite("pstack on live pi", () => {
   );
 
   test(
-    "effort: the effort parameter runs a pstack:poteto-agent child at thinking high with the poteto-agent body as its system prompt",
+    "effort: the effort parameter runs a pstack:poteto-agent child at thinking high with poteto-mode's SKILL.md in its system prompt",
     async () => {
       await withParent(async (parent) => {
         await parent.run(
@@ -260,7 +260,7 @@ suite("pstack on live pi", () => {
         const levels = child.filter((e) => e.type === "thinking_level_change").map((e) => e.thinkingLevel);
         expect(levels.at(-1)).toBe("high");
         const childSections = sections(child);
-        expect(childSections.addendum).toContain(agentBody("agents/poteto-agent.md"));
+        expect(childSections.addendum).toContain(agentBody("skills/poteto-mode/SKILL.md"));
         expect(childSections[SHEET_KEY]).toBe(tagged(SHEET_KEY, SHEET));
         expect(childSections[MANDATE_KEY]).toBeUndefined();
       });
@@ -269,7 +269,26 @@ suite("pstack on live pi", () => {
   );
 
   test(
-    "worktree: an isolated agent runs in its own worktree, removed when clean and kept with changes; pstack:poteto-agent carries its agent file",
+    "skill in prompt: a pstack:poteto-agent child answers from poteto-mode's SKILL.md without a tool call",
+    async () => {
+      // No principle skill is in the child's skill list, so only SKILL.md names the one under its Meta heading.
+      const principle = /\*\*Meta\*\*\n\n- \*\*([^*]+?)\.\*\*/.exec(agentBody("skills/poteto-mode/SKILL.md"))[1];
+      await withParent(async (parent) => {
+        await parent.run(
+          'Make one agent tool call in the foreground with subagent_type "pstack:poteto-agent", description "skilled", prompt "Without calling any tool, reply with only the name of the one principle that the poteto-mode skill lists under its Meta heading. If you were not given that skill, reply with exactly one word: UNKNOWN". Then reply with exactly one word: ok.',
+        );
+        const record = agentByDescription(await parent.sessionFile(), "skilled").at(-1);
+        expect(record.status).toBe("completed");
+        const turns = childEntries(record).filter((e) => e.type === "message" && e.message.role === "assistant").map((e) => e.message);
+        expect(turns.flatMap((m) => m.content.filter((p) => p.type === "toolCall"))).toEqual([]);
+        expect(textOf(turns.at(-1))).toContain(principle);
+      });
+    },
+    5 * MINUTE,
+  );
+
+  test(
+    "worktree: an isolated agent runs in its own worktree, removed when clean and kept with changes; pstack:poteto-agent carries poteto-mode's SKILL.md",
     async () => {
       await withParent(async (parent) => {
         const cleanFrom = await parent.run(
@@ -294,7 +313,7 @@ suite("pstack on live pi", () => {
         );
         const dirty = agentByDescription(file, "wt-dirty").at(-1);
         expect(dirty.agent.subagentType).toBe("pstack:poteto-agent");
-        expect(sections(childEntries(dirty)).addendum).toContain(agentBody("agents/poteto-agent.md"));
+        expect(sections(childEntries(dirty)).addendum).toContain(agentBody("skills/poteto-mode/SKILL.md"));
         const [dirtyResult] = parent.toolResults("agent", dirtyFrom);
         expect(textOf(dirtyResult)).toContain(`worktree: ${dirty.agent.worktree.path} (branch ${dirty.agent.worktree.branch})`);
         expect(readFileSync(join(dirty.agent.worktree.path, "note.txt"), "utf8")).toBe("hi\n");
