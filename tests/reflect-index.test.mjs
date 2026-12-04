@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { SessionManager } from "../plugins/node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js";
 
 const script = fileURLToPath(new URL("../plugins/pstack/skills/reflect/scripts/index-transcript.mjs", import.meta.url));
 const user = (content, fields = {}) => ({ type: "user", message: { role: "user", content }, ...fields });
@@ -56,6 +58,87 @@ test("indexes prompts, compactions and tool calls by source line", () => {
         ],
       },
     ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("indexes the branch of a Pi session that ends at its last entry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reflect-index-pi-"));
+  try {
+    const session = SessionManager.create(join(dir, "workspace"), join(dir, "sessions"), { id: "indexed" });
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    const calls = (...names) =>
+      session.appendMessage({
+        role: "assistant",
+        content: [text("ordinary reply"), ...names.map((name, index) => ({ type: "toolCall", id: `call-${index}`, name, arguments: { command: "omit this input" } }))],
+        api: "sample",
+        provider: "sample",
+        model: "sample",
+        usage,
+        stopReason: "toolUse",
+        timestamp: 1,
+      });
+    const result = (toolName) =>
+      session.appendMessage({ role: "toolResult", toolCallId: "call-0", toolName, content: [text("omit this result")], isError: false, timestamp: 1 });
+
+    session.appendModelChange("sample", "sample");
+    const opening = session.appendMessage({ role: "user", content: "Which work should we defer?", timestamp: 1 });
+    const firstCalls = calls("bash", "read", "bash");
+    const kept = result("bash");
+    session.appendMessage({ role: "user", content: "an abandoned prompt", timestamp: 1 });
+    calls("write", "bash");
+    session.branchWithSummary(kept, "The other branch wrote a file.");
+    session.appendMessage({ role: "bashExecution", command: "git status", output: "clean", exitCode: 0, cancelled: false, truncated: false, timestamp: 1 });
+    session.appendCustomMessageEntry("sample-notice", "Background agent finished", true);
+    const compaction = session.appendCompaction("Earlier work", kept, 1000);
+    const later = session.appendMessage({ role: "user", content: [text("Decide what comes next."), text("Then stop.")], timestamp: 1 });
+    const lastCalls = calls("read", "mcp__notes__search");
+
+    const transcript = session.getSessionFile();
+    const rows = readFileSync(transcript, "utf8").trimEnd().split("\n");
+    const lineOf = (id) => rows.findIndex((row) => JSON.parse(row).id === id) + 1;
+    appendFileSync(transcript, '{"type":"mess');
+
+    const index = run(transcript);
+    expect(index.stderr).toBe("");
+    expect(index.status).toBe(0);
+    expect(index.stdout.trim().split("\n").map((line) => JSON.parse(line))).toEqual([
+      { type: "prompt", line: lineOf(opening), text: "Which work should we defer?" },
+      { type: "compaction", line: lineOf(compaction), text: "Earlier work" },
+      { type: "prompt", line: lineOf(later), text: "Decide what comes next.\nThen stop." },
+      {
+        type: "totals",
+        lines: rows.length + 1,
+        malformedLines: 1,
+        tools: [
+          { name: "bash", count: 2, firstLine: lineOf(firstCalls), lastLine: lineOf(firstCalls) },
+          { name: "read", count: 2, firstLine: lineOf(firstCalls), lastLine: lineOf(lastCalls) },
+          { name: "mcp__notes__search", count: 1, firstLine: lineOf(lastCalls), lastLine: lineOf(lastCalls) },
+        ],
+      },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refuses a format it does not read instead of printing an empty index", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reflect-index-unknown-"));
+  try {
+    const samples = {
+      "codex.jsonl": [{ type: "session_meta", payload: { id: "sample" } }, { type: "response_item", payload: { type: "function_call", name: "shell" } }],
+      "copilot.jsonl": [{ type: "session.start", data: {} }, { type: "user.message", data: { content: "Which work should we defer?" } }],
+      "empty.jsonl": [],
+    };
+    for (const [name, records] of Object.entries(samples)) {
+      const transcript = join(dir, name);
+      writeFileSync(transcript, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
+      const index = run(transcript);
+      expect(index.stderr).toContain(`${name} is not a Claude Code transcript or a Pi session`);
+      expect(index.status).toBe(1);
+      expect(index.stdout).toBe("");
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
