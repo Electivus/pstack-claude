@@ -505,19 +505,19 @@ describe("T3Child", () => {
     expect(exit.errorMessage).toContain("Provider instance is disabled.");
   });
 
-  test("cancelOrphan reports true only once T3 Code has cancelled the task and its thread has settled", async () => {
+  test("cancelOrphan reports the task gone only once T3 Code has cancelled it and its thread has settled", async () => {
     const { calls } = fakeT3({
       task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
       t3_thread_wait: () => reply({ status: "interrupted", timedOut: false }),
     });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe(true);
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("gone");
     expect(calls.map((c) => [c.name, c.args.taskId ?? c.args.threadId])).toEqual([["task_cancel", "task-1"], ["t3_thread_wait", "thread-1"]]);
     fakeT3({ task_cancel: () => failure("T3 Code is restarting.") });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe(false);
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
     fakeT3({ task_cancel: () => ({ content: [{ type: "text", text: "Cancelled." }] }) });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe(false);
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
     for (const name of T3_ENV) delete process.env[name];
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe(false);
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
   });
 });
 
@@ -1042,9 +1042,9 @@ describe("the pi agent host: t3 sheet line", () => {
   test("cancelOrphan treats a refused cancel as done only when T3 Code reports the task ended", async () => {
     let status = "running";
     fakeT3({ task_cancel: () => failure("Child runtime mode full-access is broader than parent mode approval-required."), task_status: () => reply({ status, summary: null }) });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe(false);
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
     status = "completed";
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe(true);
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("gone");
   });
 
   test("a restored T3 agent whose cancel T3 Code always refuses reads as stopped once its task has ended", async () => {
@@ -1191,9 +1191,9 @@ describe.skipIf(!LIVE)("T3Child on a live T3 Code server", () => {
       const title = `pstack t3 live ${Date.now()}`;
       const requestId = randomUUID();
       const child = new T3Child(LIVE_SESSION, { title, model: MODEL, thinking: "low", requestId, onStart: () => {} }, "Run `sleep 120` with bash and wait for it, then say done.");
-      expect(await cancelOrphan({ requestId, title })).toBe(true);
+      expect(await cancelOrphan({ requestId, title })).toBe("gone");
       expect((await child.exited).settled).toBe(false);
-      expect(await cancelOrphan({ requestId: randomUUID(), title })).toBe(true);
+      expect(await cancelOrphan({ requestId: randomUUID(), title })).toBe("gone");
     },
     3 * MINUTE,
   );
@@ -1204,7 +1204,7 @@ describe.skipIf(!LIVE)("T3Child on a live T3 Code server", () => {
       const { child, task } = launch("Run `sleep 120` with bash and wait for it, then say done.");
       await Bun.sleep(10_000);
       const at = Date.now();
-      expect(await cancelOrphan(task)).toBe(true);
+      expect(await cancelOrphan(task)).toBe("gone");
       expect(Date.now() - at).toBeLessThan(MINUTE);
       expect((await child.exited).settled).toBe(false);
     },
