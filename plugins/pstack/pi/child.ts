@@ -274,6 +274,10 @@ export type AgentChild = Pick<PiChild, "pid" | "exited" | "activity" | "steer" |
 // - gone: nothing of the run is left.
 export type Fate = "kept" | "orphan" | "unknown" | "gone";
 
+// What a reap left of a run: its fate, or why the host gave up on a run it could
+// not find. The agent then reads as stopped, with that reason as its text.
+export type Reaped = Fate | { gaveUp: string };
+
 // Splits pi's stdout into lines on LF only: a Unicode line separator is valid
 // inside a JSON string.
 export function lineSplitter(onLine: (line: string) => void): { write(chunk: Buffer | string): void; end(): void } {

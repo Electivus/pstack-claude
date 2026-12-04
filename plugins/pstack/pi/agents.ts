@@ -8,7 +8,7 @@ import { Value } from "typebox/value";
 
 import { AGENTS_ENTRY, noticeOf, OUTPUT_CAP_BYTES, statusText, truncateUtf8 } from "./agent-text.ts";
 import type { AgentParams } from "./agent-tools.ts";
-import { type Activity, type AgentChild, alive, type ChildExit, type Fate, type HostCheckout, PiChild, terminateGroup } from "./child.ts";
+import { type Activity, type AgentChild, alive, type ChildExit, type Fate, type HostCheckout, PiChild, type Reaped, terminateGroup } from "./child.ts";
 import { HcChild, pidOfTerminal } from "./hc-child.ts";
 import { OrcaChild, opensTabs, orcaSession } from "./orca-child.ts";
 import { t3Brief, T3_ENV_REMOVED, T3Child, t3Host, t3Session, type T3Task } from "./t3-child.ts";
@@ -99,9 +99,10 @@ type LocalAgent = { kind: "local"; record: RunningRecord; run: Run };
 // Unverified restores retry identity checks; interrupted ones await termination.
 // A reap that finds the run gone leaves the record to the next look, which can
 // persist it: by the time the reap ends, the session may have been replaced.
+// Until then gone holds the text that the stopped record gets.
 type AgentState = LocalAgent
   | { kind: "remote"; record: RunningRecord }
-  | { kind: "unverified"; record: RunningRecord; gone?: boolean }
+  | { kind: "unverified"; record: RunningRecord; gone?: string }
   | { kind: "interrupted"; record: RunningRecord }
   | { kind: "ended"; record: EndedRecord };
 
@@ -194,7 +195,7 @@ function identifyByTerminalName(record: RunningRecord): RunningRecord {
 
 interface HostPolicy {
   fate(record: RunningRecord): Fate;
-  reap(record: RunningRecord, killGraceMs: number): Promise<Fate>;
+  reap(record: RunningRecord, killGraceMs: number): Promise<Reaped>;
   notEnded(record: RunningRecord): string;
 }
 
@@ -235,6 +236,8 @@ const hosts: Record<Host, HostPolicy> = { rpc: processHost, hc: terminalHost, or
 const hostOf = (record: RunningRecord): HostPolicy => hosts[record.host ?? "rpc"];
 
 const now = () => new Date().toISOString();
+
+const INTERRUPTED = "(interrupted: the session that started it ended)";
 
 // A value the call left out came from the agent file, which the caller never
 // saw, so an error over the value names that file.
@@ -556,7 +559,8 @@ export class AgentRunner {
   private refreshRestored(state: AgentState): AgentState {
     if (state.kind === "local" || state.kind === "ended") return state;
     const { record } = state;
-    const fate = state.kind === "unverified" && state.gone ? "gone" : hostOf(record).fate(record);
+    const gone = state.kind === "unverified" ? state.gone : undefined;
+    const fate = gone === undefined ? hostOf(record).fate(record) : "gone";
     if (fate === "kept" && state.kind === "remote") return state;
     if (fate !== "gone") {
       if (state.kind === "interrupted") return state;
@@ -568,7 +572,7 @@ export class AgentRunner {
       if (restored.kind === "interrupted") {
         void hostOf(record).reap(record, this.settings.killGraceMs).then((next) => {
           if (this.agents.get(record.agent.id) === restored) {
-            this.agents.set(record.agent.id, { kind: "unverified", record, gone: next === "gone" });
+            this.agents.set(record.agent.id, { kind: "unverified", record, gone: typeof next !== "string" ? next.gaveUp : next === "gone" ? INTERRUPTED : undefined });
           }
         });
       }
@@ -580,7 +584,7 @@ export class AgentRunner {
       pid: record.pid,
       exitCode: null,
       endedAt: now(),
-      finalText: "(interrupted: the session that started it ended)",
+      finalText: gone ?? INTERRUPTED,
     };
     const ended: AgentState = { kind: "ended", record: stopped };
     this.agents.set(record.agent.id, ended);
