@@ -19,8 +19,8 @@ describe("user agent definitions", () => {
     const { w, pi, ctx } = setup();
     writeUserAgent(w, "scout.md", "---\ndescription: mine\n---\nYou are my scout.\n");
     await pi.call("agent", { description: "s", prompt: "x", subagent_type: "scout" }, ctx);
-    await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:poteto-agent" }, ctx);
-    expect(w.invocations().map((inv) => inv.systemPrompt)).toEqual(["You are my scout.", agentBody("agents/poteto-agent.md")]);
+    await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:comment-sicko" }, ctx);
+    expect(w.invocations().map((inv) => inv.systemPrompt)).toEqual(["You are my scout.", agentBody("agents/comment-sicko.md")]);
   });
 
   test("a user file never replaces a type: poteto-agent.md adds poteto-agent beside pstack:poteto-agent, and general-purpose.md is skipped", async () => {
@@ -30,7 +30,10 @@ describe("user agent definitions", () => {
     await pi.call("agent", { description: "u", prompt: "x", subagent_type: "poteto-agent" }, ctx);
     await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:poteto-agent" }, ctx);
     await pi.call("agent", { description: "g", prompt: "x" }, ctx);
-    expect(w.invocations().map((inv) => inv.systemPrompt)).toEqual(["My poteto.", agentBody("agents/poteto-agent.md"), null]);
+    const [mine, plugin, general] = w.invocations().map((inv) => inv.systemPrompt);
+    expect([mine, general]).toEqual(["My poteto.", null]);
+    expect(plugin).toContain(agentBody("skills/poteto-mode/SKILL.md"));
+    expect(plugin).not.toContain("My poteto.");
   });
 
   test("Pi's own agents folder, which other subagent extensions read, adds nothing", async () => {

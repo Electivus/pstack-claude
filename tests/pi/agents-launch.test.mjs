@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { install } from "../../plugins/pstack/pi/index.ts";
@@ -56,14 +56,59 @@ describe("agent tool", () => {
     expect(await excludedAt(2, { readonly: true })).toBe("edit,write,agent");
   });
 
-  test("every pstack agent type reaches its child with its own agent file as the system prompt", async () => {
+  test("every pstack agent type but pstack:poteto-agent reaches its child with its own agent file as the system prompt", async () => {
     const { w, pi, ctx } = setup();
     const files = {
-      "pstack:poteto-agent": "agents/poteto-agent.md",
       "pstack:comment-sicko": "agents/comment-sicko.md",
+      "pstack:thermo-nuclear-review-subagent": "agents/thermo-nuclear-review-subagent.md",
     };
     for (const type of Object.keys(files)) await pi.call("agent", { description: type, prompt: "x", subagent_type: type }, ctx);
     expect(w.invocations().map((inv) => inv.systemPrompt)).toEqual(Object.values(files).map(agentBody));
+  });
+
+  test("a pstack:poteto-agent child starts with poteto-mode's SKILL.md and worker.md in its system prompt, in place of its agent file's order to read the skill", async () => {
+    const { w, pi, ctx } = setup();
+    await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:poteto-agent" }, ctx);
+    const [{ systemPrompt }] = w.invocations();
+    const skill = join(pluginRoot, "skills", "poteto-mode", "SKILL.md");
+    expect(systemPrompt).toContain(`<skill name="poteto-mode" location="${skill}">\nReferences are relative to ${dirname(skill)}.\n\n${agentBody("skills/poteto-mode/SKILL.md")}\n</skill>`);
+    expect(systemPrompt).toContain(readFileSync(join(dirname(skill), "worker.md"), "utf8").trim());
+    // The agent file sends a child with no path to Claude Code's plugin directory, where a Pi package is not.
+    const order = ["Read the `poteto-mode` skill's `SKILL.md` in full", "plugins}/"];
+    for (const text of order) expect(agentBody("agents/poteto-agent.md")).toContain(text);
+    for (const text of order) expect(systemPrompt).not.toContain(text);
+  });
+
+  test("every pstack:poteto-agent child of a session gets the same system prompt, whatever its task, model, or tools", async () => {
+    const { w, pi, ctx } = setup();
+    await pi.call("agent", { description: "one", prompt: "first task", subagent_type: "pstack:poteto-agent" }, ctx);
+    await pi.call("agent", { description: "two", prompt: "second task", subagent_type: "pstack:poteto-agent", model: "haiku", effort: "low", readonly: true }, ctx);
+    const [one, two] = w.invocations();
+    expect(flag(two, "--append-system-prompt")).not.toBe(flag(one, "--append-system-prompt"));
+    expect(two.systemPrompt).toBe(one.systemPrompt);
+  });
+
+  test("a poteto-mode skill that replaces the package's in Pi's skill list is the one a pstack:poteto-agent child starts with", async () => {
+    const { w, pi, ctx } = setup();
+    const dir = join(w.agentDir, "skills", "poteto-mode");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), "---\nname: poteto-mode\ndescription: mine\n---\n\n# My poteto mode\n");
+    // For a package skill Pi's baseDir is the package root, so the block takes the skill's folder from the path.
+    pi.slashCommands.push({ name: "skill:poteto-mode", source: "skill", sourceInfo: { path: join(dir, "SKILL.md"), baseDir: w.agentDir } });
+    await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:poteto-agent" }, ctx);
+    const [{ systemPrompt }] = w.invocations();
+    expect(systemPrompt).toContain(`<skill name="poteto-mode" location="${join(dir, "SKILL.md")}">\nReferences are relative to ${dir}.\n\n# My poteto mode\n</skill>`);
+    expect(systemPrompt).not.toContain(agentBody("skills/poteto-mode/SKILL.md"));
+    // This copy has no worker.md beside it, so the child is given none.
+    expect(systemPrompt).not.toContain("<file ");
+  });
+
+  test("a pstack:poteto-agent whose listed poteto-mode file is gone is refused with the file's path, and no child starts", async () => {
+    const { w, pi, ctx } = setup();
+    const gone = join(w.agentDir, "skills", "poteto-mode", "SKILL.md");
+    pi.slashCommands.push({ name: "skill:poteto-mode", source: "skill", sourceInfo: { path: gone, baseDir: w.agentDir } });
+    await expect(pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:poteto-agent" }, ctx)).rejects.toThrow(gone);
+    expect(w.invocations()).toEqual([]);
   });
 
   test("unknown subagent_type is an error listing every valid type", async () => {
@@ -134,15 +179,15 @@ describe("agent tool", () => {
   test("the effort parameter passes --thinking to any agent type, keeps a pstack agent's body as a 0600 system prompt file, and no effort runs at the parent's level", async () => {
     const { w, pi, ctx } = setup();
     await pi.call("agent", { description: "e", prompt: "x", subagent_type: "general-purpose", effort: "xhigh" }, ctx);
-    await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:poteto-agent", effort: "high" }, ctx);
+    await pi.call("agent", { description: "p", prompt: "x", subagent_type: "pstack:comment-sicko", effort: "high" }, ctx);
     await pi.call("agent", { description: "g", prompt: "x", subagent_type: "general-purpose" }, ctx);
-    const [effort, poteto, general] = w.invocations();
+    const [effort, sicko, general] = w.invocations();
 
     expect(flag(effort, "--thinking")).toBe("xhigh");
     expect(effort.systemPrompt).toBeNull();
-    expect(flag(poteto, "--thinking")).toBe("high");
-    expect(poteto.systemPrompt).toBe(agentBody("agents/poteto-agent.md"));
-    expect(statSync(flag(poteto, "--append-system-prompt")).mode & 0o777).toBe(0o600);
+    expect(flag(sicko, "--thinking")).toBe("high");
+    expect(sicko.systemPrompt).toBe(agentBody("agents/comment-sicko.md"));
+    expect(statSync(flag(sicko, "--append-system-prompt")).mode & 0o777).toBe(0o600);
     expect(flag(general, "--thinking")).toBe("medium");
     expect(general.systemPrompt).toBeNull();
   });
@@ -162,7 +207,8 @@ describe("agent tool", () => {
     await pi.call("send_message", { to: "p", message: "again" }, ctx);
     await waitFor(() => pi.messages.length === 1);
     const [first, second] = w.invocations();
-    expect(second.systemPrompt).toBe(agentBody("agents/poteto-agent.md"));
+    expect(first.systemPrompt).toContain(agentBody("skills/poteto-mode/SKILL.md"));
+    expect(second.systemPrompt).toBe(first.systemPrompt);
     expect(flag(second, "--append-system-prompt")).toBe(flag(first, "--append-system-prompt"));
     expect(statSync(flag(second, "--append-system-prompt")).mode & 0o777).toBe(0o600);
   });
@@ -364,6 +410,13 @@ describe("pi agent host: orca", () => {
     expect(orcaCalls(w)[0]).toEqual(expect.arrayContaining(["--worktree=id:repo::/path", `--title=watch me (${pi.entries[0].data.agent.id})`]));
     expect(pi.entries.map((e) => [e.data.status, e.data.host, e.data.pid])).toContainEqual(["running", "orca", child.pid]);
     expect(pi.entries.at(-1).data.status).toBe("completed");
+  });
+
+  test("an orca tab's pi gets a pstack:poteto-agent's system prompt, poteto-mode's SKILL.md included", async () => {
+    const { w, pi, ctx } = setup({ sheet, settings: tabPi });
+    await withEnv(inOrca(w), () => pi.call("agent", { description: "p", prompt: "hello", subagent_type: "pstack:poteto-agent" }, ctx));
+    const [child] = tabs(w);
+    expect(readFileSync(flag(child, "--append-system-prompt"), "utf8")).toContain(agentBody("skills/poteto-mode/SKILL.md"));
   });
 
   test("an orca agent whose first launch Orca refuses ends failed with its host kept, and a message opens a tab", async () => {

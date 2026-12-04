@@ -528,12 +528,12 @@ describe("the pi agent host: t3 sheet line", () => {
   test("inside T3 Code, an agent runs as a T3 Code child thread with its agent file, model, and effort in the task", async () => {
     const { calls } = fakeT3(completing());
     const { w, pi, ctx } = setup(t3Sheet);
-    const result = await pi.call("agent", { description: "probe", prompt: "look", subagent_type: "pstack:poteto-agent", model: "haiku", effort: "low" }, ctx);
+    const result = await pi.call("agent", { description: "probe", prompt: "look", subagent_type: "pstack:comment-sicko", model: "haiku", effort: "low" }, ctx);
     expect(resultText(result)).toContain("the answer");
     expect(w.invocations()).toEqual([]);
     const { task, title, target } = calls.find((c) => c.name === "delegate_task").args;
     expect({ title, target }).toEqual({ title: "probe", target: { model: "anthropic/fixture-haiku", options: { thinking: "low" } } });
-    expect(task).toBe(`<agent name="pstack:poteto-agent">\n${agentBody("agents/poteto-agent.md")}\n</agent>\n\nlook`);
+    expect(task).toBe(`<agent name="pstack:comment-sicko">\n${agentBody("agents/comment-sicko.md")}\n</agent>\n\nlook`);
     const running = pi.entries.map((e) => e.data).filter((r) => r.status === "running");
     expect(running.map((r) => [r.host, r.agent.host, r.t3TaskId, r.agent.t3ThreadId])).toEqual([
       ["t3", "t3", undefined, undefined],
@@ -542,6 +542,18 @@ describe("the pi agent host: t3 sheet line", () => {
     expect(running[0].t3RequestId).toEqual(expect.any(String));
     expect(calls.find((c) => c.name === "delegate_task").args.clientRequestId).toBe(running[0].t3RequestId);
     expect(pi.entries.at(-1).data).toMatchObject({ status: "completed", finalText: "the answer" });
+  });
+
+  test("a pstack:poteto-agent's T3 Code task opens with poteto-mode's SKILL.md, and leaves most of T3 Code's 120,000 characters to the prompt", async () => {
+    const { calls } = fakeT3(completing());
+    const { pi, ctx } = setup(t3Sheet);
+    await pi.call("agent", { description: "probe", prompt: "look", subagent_type: "pstack:poteto-agent" }, ctx);
+    const { task } = calls.find((c) => c.name === "delegate_task").args;
+    expect(task.startsWith('<agent name="pstack:poteto-agent">\n')).toBe(true);
+    expect(task).toContain(agentBody("skills/poteto-mode/SKILL.md"));
+    expect(task.endsWith("\n</agent>\n\nlook")).toBe(true);
+    // T3 Code refuses a longer task (OrchestratorMcpPrompt in its contracts).
+    expect(task.length).toBeLessThan(120_000 / 2);
   });
 
   test("a read-only agent runs as a T3 Code child thread whose first message says it is read-only", async () => {

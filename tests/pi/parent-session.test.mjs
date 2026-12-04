@@ -23,7 +23,7 @@ describe("parent session for children", () => {
     await pi.call("agent", { description: "a", prompt: "x" }, ctx);
     await pi.call("agent", { description: "b", prompt: "x", subagent_type: "pstack:poteto-agent" }, ctx);
     expect(w.invocations().map((inv) => inv.activeAgent)).toEqual(["general-purpose", "pstack:poteto-agent"]);
-    expect(w.invocations()[1].systemPrompt).toBe(agentBody("agents/poteto-agent.md"));
+    expect(w.invocations()[1].systemPrompt).toContain(agentBody("skills/poteto-mode/SKILL.md"));
   });
 
   test("a child that is itself a parent names its own session, not the one that started it", async () => {
