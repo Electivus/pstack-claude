@@ -1,7 +1,7 @@
 // The compiler options the Pi typecheck derives from where Pi is installed.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
@@ -66,9 +66,21 @@ function findPiUnder(root, env, globalDir) {
   writeFileSync(join(bin, "brew"), `#!/bin/sh\necho ${JSON.stringify(join(root, "brew"))}\n`, { mode: 0o755 });
   const childEnv = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: join(root, "home"), npm_config_prefix: join(root, "npm"), ...env };
   for (const key of ["PI_PACKAGE_DIR", "BUN_INSTALL", "BUN_INSTALL_GLOBAL_DIR", "XDG_CACHE_HOME"]) if (!(key in env)) delete childEnv[key];
-  const run = spawnSync(process.execPath, ["-e", `import(${JSON.stringify(PI_PACKAGE_MODULE)}).then((m) => console.log(m.findPiPackage()))`], { env: childEnv, encoding: "utf8" });
+  const run = spawnSync(process.execPath, ["-e", `import(${JSON.stringify(PI_PACKAGE_MODULE)}).then((m) => console.log(m.findPiPackage()))`], { cwd: root, env: childEnv, encoding: "utf8" });
   return { found: run.stdout.trim(), piDir };
 }
+
+// tsc reads the package from a temp directory and a child Pi from a fixture repository, so the path cannot depend
+// on where the tool ran. The temp directory is a link on macOS, and the child reports its working directory resolved.
+test("findPiPackage resolves a relative PI_PACKAGE_DIR against the working directory", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pstack-pi-package-")));
+  try {
+    const { found, piDir } = findPiUnder(root, { PI_PACKAGE_DIR: join("node_modules", PI) }, join(root, "node_modules"));
+    expect(found).toBe(piDir);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test.each([
   ["BUN_INSTALL", (root) => ({ BUN_INSTALL: join(root, "bun") }), (root) => join(root, "bun", "install", "global", "node_modules")],

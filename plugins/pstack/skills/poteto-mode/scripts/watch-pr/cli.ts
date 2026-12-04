@@ -94,16 +94,32 @@ function commitSha(value: string): string {
     );
   return value.toLowerCase();
 }
+// Every GitHub owner and repository name fits this pattern, and no repository
+// name ends in .git. A lookup of any other value fails, and the watcher would
+// retry it with backoff.
+const GITHUB_NAME = /^[A-Za-z0-9._-]+$/;
+const NAME_CHARACTERS = 'only letters, digits, ".", "-", and "_"';
+function ownerName(value: string): string {
+  if (!GITHUB_NAME.test(value))
+    throw new InvalidArgumentError(`must hold ${NAME_CHARACTERS}`);
+  return value;
+}
 interface RepoOption {
   readonly owner: string | null;
   readonly repo: string;
 }
 function repoOption(value: string): RepoOption {
   const parts = value.split("/");
+  if (
+    parts.length > 2 ||
+    !parts.every((part) => GITHUB_NAME.test(part)) ||
+    value.endsWith(".git")
+  )
+    throw new InvalidArgumentError(
+      `must be <repo> or <owner>/<repo>, where a name holds ${NAME_CHARACTERS} and has no .git suffix`
+    );
   if (parts.length === 1) return { owner: null, repo: value };
   const [owner, repo] = parts;
-  if (parts.length !== 2 || owner === "" || repo === "")
-    throw new InvalidArgumentError("must be <repo> or <owner>/<repo>");
   return { owner, repo };
 }
 interface RawOptions {
@@ -133,7 +149,7 @@ export function parseArgs(
     )
     .configureOutput({ writeOut: io.stdout, writeErr: io.stderr })
     .exitOverride()
-    .option("--owner <owner>", "GitHub repository owner")
+    .option("--owner <owner>", "GitHub repository owner", ownerName)
     .option(
       "--repo <repo>",
       "GitHub repository name, or owner/repo",

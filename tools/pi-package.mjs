@@ -1,10 +1,11 @@
 // The installed @earendil-works/pi-coding-agent package: PI_PACKAGE_DIR when
 // set, otherwise the first global install under npm's root, Homebrew's, or
-// bun's, or null.
+// bun's, or null. A relative PI_PACKAGE_DIR resolves against the working
+// directory, because tsc and a child Pi read the path from another one.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 // The oldest Pi release the port supports. CI's Pi job installs it, and
 // tests/pi-package.test.mjs fails when the workflow or a doc names another.
@@ -44,7 +45,7 @@ function homebrewRoot() {
 }
 
 export function findPiPackage() {
-  if (process.env.PI_PACKAGE_DIR) return process.env.PI_PACKAGE_DIR;
+  if (process.env.PI_PACKAGE_DIR) return resolve(process.env.PI_PACKAGE_DIR);
   const roots = [npmRoot(), homebrewRoot(), ...bunRoots()];
   return roots.filter(Boolean).map((root) => join(root, "@earendil-works/pi-coding-agent")).find((dir) => existsSync(join(dir, "package.json"))) ?? null;
 }

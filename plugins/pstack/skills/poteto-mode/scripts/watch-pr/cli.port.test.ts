@@ -290,4 +290,60 @@ describe("--repo owner/repo", () => {
     for (const value of ["a/b/c", "/r", "o/"])
       expect(refusal(["--repo", value])).toContain("--repo");
   });
+
+  it("accepts each character GitHub allows in a name", () => {
+    expect(
+      parseArgs(["--repo", "user_corp-1/.next.js_2"], silentIo)
+    ).toMatchObject({ owner: "user_corp-1", repo: ".next.js_2" });
+    expect(
+      parseArgs(["--owner", "user_corp-1", "--repo", "git"], silentIo)
+    ).toMatchObject({ owner: "user_corp-1", repo: "git" });
+  });
+
+  it("rejects a name GitHub cannot hold as usage, before any GitHub read", async () => {
+    const usage = async (argv: string[]) => {
+      const stderr: string[] = [];
+      const runtime = {
+        reader: new Proxy(fakeReader(), {
+          get(_reader, method) {
+            throw new Error(`read GitHub with ${String(method)}`);
+          },
+        }),
+        deadline: new WatchDeadline(0, () => 0),
+        clock: {
+          now: () => 0,
+          observedAt: () => "2026-07-26T00:00:00.000Z",
+          async sleep() {},
+        },
+        stdout: () => {},
+        stderr: (text: string) => stderr.push(text),
+      } satisfies CliRuntime;
+      return { code: await main(argv, runtime), stderr: stderr.join("") };
+    };
+    for (const value of [
+      "",
+      ".git",
+      "r.git",
+      "o/r.git",
+      "git@github.com:o/r",
+      "o/r#64",
+      "o o/r",
+    ]) {
+      const { code, stderr } = await usage(["--repo", value, "--pr", "1"]);
+      expect(code).toBe(64);
+      expect(stderr).toContain("--repo");
+    }
+    for (const value of ["", "git@github.com:o"]) {
+      const { code, stderr } = await usage([
+        "--owner",
+        value,
+        "--repo",
+        "r",
+        "--pr",
+        "1",
+      ]);
+      expect(code).toBe(64);
+      expect(stderr).toContain("--owner");
+    }
+  });
 });
