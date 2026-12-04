@@ -141,8 +141,9 @@ export class OrcaChild {
   }
 
   signal(signal: NodeJS.Signals): void {
+    // Until Orca answers terminal create, the pid the launch script wrote is the only handle on a pi the tab has started.
+    this.terminalPid ??= groupOf(this.stopLaunch());
     if (this.terminalPid !== undefined) signalGroup(this.terminalPid, signal);
-    else this.stopLaunch();
   }
 
   private async open(argv: string[], opts: OrcaOptions): Promise<Static<typeof createResult>> {
