@@ -1,54 +1,113 @@
 #!/usr/bin/env node
+// Index a Claude Code transcript or a Pi session.
+//
+//   node index-transcript.mjs <transcript.jsonl>
+//
+// Prints one JSON line per typed prompt and compaction summary with its source
+// line number, then a `totals` line with the count and the first and last line
+// of each tool's calls. Exits 1 on a file in any other format, which would
+// otherwise index as a session that called no tools.
 import { createReadStream } from "node:fs";
 import process from "node:process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { claudeUserPrompt, jsonlLines, text } from "./find-transcript.mjs";
+import { claudeUserPrompt, isPiHeader, jsonlLines, piBranchEntries, prepend, text } from "./find-transcript.mjs";
 
-// Retain one record at a time and one counter per tool. Source line numbers
-// include malformed records and blank lines so they still work in the log.
-async function* indexTranscript(path) {
-  const tools = new Map();
-  let lines = 0;
-  let malformedLines = 0;
-
+// Source line numbers include malformed records and blank lines so they still
+// work in the log.
+async function* numberedRecords(path, counts) {
   for await (const line of jsonlLines(createReadStream(path, { encoding: "utf8" }))) {
-    lines++;
+    counts.lines++;
     if (!line.trim()) continue;
-
     let record;
     try {
       record = JSON.parse(line);
     } catch {
-      malformedLines++;
+      counts.malformedLines++;
       continue;
     }
+    yield { line: counts.lines, record };
+  }
+}
 
+function* toolCalls(message, blockType, line) {
+  if (!Array.isArray(message?.content)) return;
+  for (const block of message.content) {
+    if (block?.type === blockType && typeof block.name === "string" && block.name) yield { type: "tool", line, name: block.name };
+  }
+}
+
+// Claude Code writes no header, so a transcript is known by its user and
+// assistant records. Retains one record at a time.
+async function* claudeEvents(path, records) {
+  let known = false;
+  for await (const { line, record } of records) {
     if (record?.type === "user") {
+      known = true;
       const compaction = record.isCompactSummary === true;
       const content = compaction ? text(record.message?.content) : claudeUserPrompt(record);
-      if (content) {
-        const type = compaction ? "compaction" : "prompt";
-        yield `${JSON.stringify({ type, line: lines, text: content })}\n`;
-      }
-    }
-
-    if (record?.type !== "assistant" || !Array.isArray(record.message?.content)) continue;
-    for (const block of record.message.content) {
-      if (block?.type !== "tool_use" || typeof block.name !== "string" || !block.name) continue;
-      const totals = tools.get(block.name) ?? { name: block.name, count: 0, firstLine: lines, lastLine: lines };
-      totals.count++;
-      totals.lastLine = lines;
-      tools.set(block.name, totals);
+      if (content) yield { type: compaction ? "compaction" : "prompt", line, text: content };
+    } else if (record?.type === "assistant") {
+      known = true;
+      yield* toolCalls(record.message, "tool_use", line);
     }
   }
+  if (!known) {
+    throw new Error(`${path} is not a Claude Code transcript or a Pi session: it has no user or assistant record and no Pi session header`);
+  }
+}
 
-  yield `${JSON.stringify({ type: "totals", lines, malformedLines, tools: [...tools.values()] })}\n`;
+function* piEntryEvents(record, line) {
+  if (record.type === "compaction") {
+    const summary = text(record.summary);
+    if (summary) yield { type: "compaction", line, text: summary };
+  }
+  if (record.type !== "message") return;
+  if (record.message?.role === "user") {
+    const prompt = text(record.message.content);
+    if (prompt) yield { type: "prompt", line, text: prompt };
+  }
+  if (record.message?.role === "assistant") yield* toolCalls(record.message, "toolCall", line);
+}
+
+// A Pi session keeps abandoned branches in the same file, and only its last
+// entry names the branch the conversation is on. Retains each entry's events
+// until then.
+async function* piEvents(records) {
+  const entries = new Map();
+  let leaf = null;
+  for await (const { line, record } of records) {
+    if (typeof record?.id !== "string") continue;
+    entries.set(record.id, { parentId: record.parentId ?? null, events: [...piEntryEvents(record, line)] });
+    leaf = record.id;
+  }
+  for (const entry of [...piBranchEntries(entries, leaf)].reverse()) yield* entry.events;
+}
+
+async function* indexTranscript(path) {
+  const counts = { lines: 0, malformedLines: 0 };
+  const tools = new Map();
+  const records = numberedRecords(path, counts);
+  const head = await records.next();
+  const events = isPiHeader(head.value?.record) ? piEvents(records) : claudeEvents(path, head.done ? records : prepend(head.value, records));
+
+  for await (const event of events) {
+    if (event.type !== "tool") {
+      yield `${JSON.stringify(event)}\n`;
+      continue;
+    }
+    const totals = tools.get(event.name) ?? { name: event.name, count: 0, firstLine: event.line, lastLine: event.line };
+    totals.count++;
+    totals.lastLine = event.line;
+    tools.set(event.name, totals);
+  }
+
+  yield `${JSON.stringify({ type: "totals", ...counts, tools: [...tools.values()] })}\n`;
 }
 
 const args = process.argv.slice(2);
 if (args.length !== 1 || !args[0]) {
-  console.error("usage: index-transcript.mjs <claude-transcript.jsonl>");
+  console.error("usage: index-transcript.mjs <transcript.jsonl>");
   process.exitCode = 2;
 } else {
   try {

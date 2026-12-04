@@ -82,7 +82,7 @@ export function text(content) {
 const LOCAL_COMMAND = /^\s*<(?:command-name|local-command-stdout|bash-input)>/u;
 
 // A Pi session opens with this header line; Claude Code transcripts never do.
-const isPiHeader = (record) =>
+export const isPiHeader = (record) =>
   record?.type === "session" && Number.isInteger(record.version) && typeof record.cwd === "string";
 // A Codex rollout opens with its session metadata.
 const isCodexHeader = (record) => record?.type === "session_meta";
@@ -118,7 +118,7 @@ async function* parsed(lines) {
   }
 }
 
-async function* prepend(head, rest) {
+export async function* prepend(head, rest) {
   yield head;
   yield* rest;
 }
@@ -144,9 +144,18 @@ async function claudeOpening(records) {
 }
 
 // Pi branches in place: every entry is appended to one file and linked to its
-// parent by id, and the last entry is the current leaf. The opening prompt is
-// the first user message on the path from that leaf to its root, which may not
-// be the first one in file order.
+// parent by id, and the last entry is the current leaf. Yields the entries on
+// the path from that leaf to its root, leaf first.
+export function* piBranchEntries(entries, leaf) {
+  const seen = new Set();
+  for (let id = leaf; entries.has(id) && !seen.has(id); id = entries.get(id).parentId) {
+    seen.add(id);
+    yield entries.get(id);
+  }
+}
+
+// The opening prompt is the first user message on that path, which may not be
+// the first one in file order.
 async function piBranch(header, records) {
   const entries = new Map();
   let leaf = null;
@@ -164,13 +173,9 @@ async function piBranch(header, records) {
   }
   let prompt = null;
   const piAgents = [];
-  const seen = new Set();
-  for (let id = leaf; entries.has(id) && !seen.has(id);) {
-    seen.add(id);
-    const entry = entries.get(id);
+  for (const entry of piBranchEntries(entries, leaf)) {
     prompt = entry.prompt ?? prompt;
     if (entry.agent) piAgents.push(entry.agent);
-    id = entry.parentId;
   }
   return { prompt, piAgents, piHeader: header };
 }
