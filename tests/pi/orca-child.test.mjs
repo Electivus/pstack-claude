@@ -81,11 +81,12 @@ describe("OrcaChild", () => {
     const exit = await run.child.exited;
     expect(exit).toEqual({ exitCode: null, settled: true, finalText: "reply to count the files", errorMessage: "", interruption: undefined, stderr: "" });
     const [create] = run.calls("create");
-    expect(create).toEqual(["terminal", "create", "--worktree=id:repo-1::/work/tree", "--title=--a title", `--command=exec sh '${run.identity.sessionDir}/a1.sh'`, "--json"]);
+    const [, files] = /\/(a1\.[0-9a-f-]{36})\.sh'$/.exec(create[4]);
+    expect(create).toEqual(["terminal", "create", "--worktree=id:repo-1::/work/tree", "--title=--a title", `--command=exec sh '${run.identity.sessionDir}/${files}.sh'`, "--json"]);
     const [pi] = run.pi();
     expect(run.started).toEqual([pi.pid]);
     expect(pi.cwd).toBe(run.cwd);
-    expect(pi.files.toSorted()).toEqual(["a1.err", "a1.pid", "a1.sh"]);
+    expect(pi.files.toSorted()).toEqual([`${files}.err`, `${files}.pid`, `${files}.sh`]);
     expect(pi.env).toEqual({ PSTACK_PROBE: "it's $HOME", ORCA_PANE_KEY: "child-pane" });
     expect(alive(pi.pid)).toBe(false);
     expect(run.calls("close")).toEqual([["terminal", "close", "--terminal=term_child", "--json"]]);

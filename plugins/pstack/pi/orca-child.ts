@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -98,10 +99,10 @@ export class OrcaChild {
 
   constructor(command: string, args: string[], opts: OrcaOptions, prompt: string) {
     this.cli = opts.session.cli;
-    const files = { env: `${opts.files}.env`, prompt: `${opts.files}.prompt`, script: `${opts.files}.sh`, err: `${opts.files}.err`, pid: `${opts.files}.pid` };
+    // Orca opens the script by path whenever the tab starts, which can be after this launch failed and the agent's next one began.
+    const base = `${opts.files}.${randomUUID()}`;
+    const files = { env: `${base}.env`, prompt: `${base}.prompt`, script: `${base}.sh`, err: `${base}.err`, pid: `${base}.pid` };
     this.files = files;
-    // Every launch of the agent shares the pid file, and one the parent's exit left names a process this launch does not own.
-    remove(files.pid);
     writeFileSync(files.env, envScript({ ...process.env, ...opts.env }, "ORCA_"), { mode: 0o600 });
     // Pi reads an argument that starts with @ as a file, even after --, and one that starts with / as a command.
     writeFileSync(files.prompt, /^[@/]/.test(prompt) ? ` ${prompt}` : prompt, { mode: 0o600 });
