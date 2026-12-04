@@ -134,7 +134,12 @@ export class T3Child {
     this.ending = true;
     void this.cancel();
     setTimeout(() => {
-      const late = new Error(`T3 Code had not settled thread ${this.threadId} ${graceMs} ms after the cancel of task ${this.taskId}.`);
+      const { threadId, taskId } = this;
+      const late = new Error(
+        taskId === undefined
+          ? `T3 Code had not answered the launch${threadId === undefined ? "" : ` in thread ${threadId}`} ${graceMs} ms after the stop, so there was no task to cancel. The task that a later answer names is cancelled.`
+          : `T3 Code had not settled thread ${threadId} ${graceMs} ms after the cancel of task ${taskId}.`,
+      );
       this.graceOver.abort(late);
       this.stopWaiting.abort(late);
     }, graceMs).unref();
