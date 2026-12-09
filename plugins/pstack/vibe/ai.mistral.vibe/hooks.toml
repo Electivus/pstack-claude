@@ -2,9 +2,13 @@
 # the plugin root. The hook prints the poteto-mode mandate as
 # hook_specific_output.additional_context, which Vibe adds to the session's next
 # user message. Vibe sets PLUGIN_ROOT and runs a plugin hook in the plugin root.
+# On Windows, Vibe runs the command in Git Bash, in PowerShell when it finds no
+# bash.exe, or in cmd.exe in a sandboxed agent-server session. The command
+# names the script relative to the plugin root and expands no variable, so
+# every one of those shells runs it as sh does.
 [[hooks]]
 name = "pstack-routing"
 type = "session_start"
-command = "node \"$PLUGIN_ROOT/hooks/session-start.mjs\" vibe"
+command = "node ./hooks/session-start.mjs vibe"
 timeout = 10.0
 description = "Load pstack routing"

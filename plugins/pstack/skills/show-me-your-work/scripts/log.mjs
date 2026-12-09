@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Append a well-formed row to a show-me-your-work decision log (TSV).
 // Usage: node log.mjs <logfile> <phase> <decision> <why> <evidence> <result>
-import { closeSync, fstatSync, mkdirSync, openSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { basename, dirname } from "node:path";
 
 const USAGE = "usage: log.mjs <logfile> <phase> <decision> <why> <evidence> <result>";
 const HEADER = "ts\tphase\tdecision\twhy\tevidence\tresult\n";
@@ -15,6 +16,32 @@ const HEADER = "ts\tphase\tdecision\twhy\tevidence\tresult\n";
 function clean(cell) {
   const flat = cell.replace(/[\t\n\r]/g, " ");
   return /^[=+\-@"]/.test(flat) ? `'${flat}` : flat;
+}
+
+// Keep a log inside a git worktree out of `git status` without editing the
+// repository's .gitignore. A log that is already tracked or ignored is left
+// alone. A failure only warns: a read-only .git or an older git must not cost
+// the row.
+function excludeFromGit(logfile) {
+  const name = basename(logfile);
+  const git = (...args) => execFileSync("git", ["-C", dirname(logfile), ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const ok = (...args) => {
+    try {
+      git(...args);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!ok("rev-parse", "--is-inside-work-tree") || ok("ls-files", "--error-unmatch", "--", name) || ok("check-ignore", "-q", "--", name)) return;
+  try {
+    const exclude = git("rev-parse", "--path-format=absolute", "--git-path", "info/exclude").replace(/\n$/, "");
+    const prefix = git("rev-parse", "--show-prefix").replace(/\n$/, "");
+    mkdirSync(dirname(exclude), { recursive: true });
+    appendFileSync(exclude, `/${prefix}${name}\n`);
+  } catch {
+    process.stderr.write(`log.mjs: could not add ${logfile} to info/exclude, so git status lists it\n`);
+  }
 }
 
 function fail(message) {
@@ -58,3 +85,4 @@ try {
 } catch (error) {
   fail(`log.mjs: ${error.message}`);
 }
+excludeFromGit(logfile);

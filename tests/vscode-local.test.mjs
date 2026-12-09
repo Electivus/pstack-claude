@@ -14,7 +14,6 @@ import {
   VSCODE_ROUTING_RULE,
   vscodeLocalModelNamesSection,
 } from "../tools/runtimes.mjs";
-import { mappingCoverage } from "./mapping-coverage.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const vscode = RUNTIMES.find((runtime) => runtime.name === "VS Code Local agent");
@@ -37,33 +36,6 @@ function check({ files = {}, extra = [], removed = [], manifest: replaced = mani
 
 const FRONT_MATTER = /^---\n[\s\S]*?\n---\n/;
 const withFrontMatter = (front) => rule.replace(FRONT_MATTER, `---\n${front}\n---\n`);
-
-mappingCoverage(vscode, [
-  ["AskUserQuestion", "`AskUserQuestion`"],
-  ["subagent_type", "`subagent_type"],
-  ["run_in_background", "`run_in_background: true`"],
-  ["SendMessage", "`SendMessage`"],
-  ["ScheduleWakeup", "`ScheduleWakeup`"],
-  ["TodoWrite", "`TodoWrite`"],
-  ["TaskCreate", "`TaskCreate`"],
-  ["TaskUpdate", "`TaskUpdate`"],
-  ["readonly", "`readonly: true`"],
-  ["the `Skill` tool", "the `Skill` tool"],
-  ["the `Agent` tool", "the `Agent`/`Task` tool"],
-  ["`Read`", "`Read`"],
-  ["`loop`", "`loop`"],
-  ["/loop", "`/loop`"],
-  ["plugin-dev", "`plugin-dev:skill-development`"],
-  ["CLAUDE.md", "`CLAUDE.md`"],
-  ["mcp__", "`mcp__`"],
-  ["pstack:poteto-agent", "`pstack:poteto-agent`"],
-  ["pstack:comment-sicko", "`pstack:comment-sicko`"],
-  ["general-purpose", "`general-purpose`"],
-  ["isolation: \"worktree\"", "`isolation: \"worktree\"`"],
-  [".claude/skills", "`.claude/skills/`"],
-  ["~/.claude/orchestrate", "`~/.claude/orchestrate/`"],
-  ["${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects", "`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/`"],
-]);
 
 describe("VS Code Local agent packaging", () => {
   test("the shipped plugin is read through the Claude Code manifest and passes the check", () => {

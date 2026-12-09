@@ -259,6 +259,7 @@ export function advisoryReader(
     // require, and the watcher reads one only to wait on it, so it stays required.
     unsettledSuites: (context, head, checksRead, expectedApps) =>
       inner.unsettledSuites(context, head, checksRead, expectedApps),
+    workflowRunPages: (context, head) => inner.workflowRunPages(context, head),
     async checksFastPath(context) {
       const fast = await inner.checksFastPath(context);
       return fast.kind === "checks"

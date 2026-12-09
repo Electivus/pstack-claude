@@ -17,7 +17,8 @@ const UTF8_BOM = "\xef\xbb\xbf";
 // PowerShell 5.1's `>` writes. Lines are kept as byte strings (one char per
 // byte), so a sheet that is not valid UTF-8 compares the way the bytes do. One
 // leading byte-order mark is dropped, lines end at LF, and one CR before the
-// LF is dropped. Returns null for UTF-16 with an odd byte count or an unpaired
+// LF is dropped. Any other CR, a lone one at the end of the file included, is
+// part of the line. Returns null for UTF-16 with an odd byte count or an unpaired
 // surrogate, which counts as no sheet.
 export function decodeSheet(bytes) {
   let text;
@@ -32,7 +33,7 @@ export function decodeSheet(bytes) {
     text = bytes.toString("latin1");
   }
   if (text.startsWith(UTF8_BOM)) text = text.slice(UTF8_BOM.length);
-  return text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+  return text.split(/\r?\n/);
 }
 
 // The sheet's lines, or null when it is missing, not a regular file,
@@ -48,7 +49,7 @@ export function readSheet(path) {
 
 export const sessionHookOff = (lines) => lines !== null && lines.includes("session hook: off");
 
-const trim = (s) => s.replace(/^[ \t]+|[ \t]+$/g, "");
+export const trim = (s) => s.replace(/^[ \t]+|[ \t]+$/g, "");
 
 // The label before the colon of a `label: value` line, or "" for any other line.
 function labelOf(line) {
@@ -57,7 +58,7 @@ function labelOf(line) {
 }
 
 // Drops a role value's reasoning effort suffix, as in `gpt-5.5 @xhigh`.
-function modelOf(entry) {
+export function modelOf(entry) {
   const effort = /[ \t]+@([a-z]+)$/.exec(entry);
   return effort && EFFORTS.has(effort[1]) ? entry.slice(0, effort.index) : entry;
 }
