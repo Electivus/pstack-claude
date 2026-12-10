@@ -123,6 +123,25 @@ test("indexes the branch of a Pi session that ends at its last entry", () => {
   }
 });
 
+// Pi's bash tool gives the shell a socket as stdout, as spawnSync does here.
+// Ending a socket shuts it down for every process that holds it.
+const posix = process.platform === "win32" ? test.skip : test;
+posix("leaves stdout open for the command chained after it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reflect-index-chained-"));
+  try {
+    const transcript = join(dir, "session.jsonl");
+    writeFileSync(transcript, `${JSON.stringify(user("Which work should we defer?"))}\n`);
+    const stdoutIsSocket = `node -e 'console.log(require("node:fs").fstatSync(1).isSocket())'`;
+    const chained = spawnSync("sh", ["-c", `${stdoutIsSocket}; node "$0" "$1"; echo "exit=$?"`, script, transcript], { encoding: "utf8" });
+    const lines = chained.stdout.trim().split("\n");
+    expect(lines[0]).toBe("true");
+    expect(lines.at(-1)).toBe("exit=0");
+    expect(chained.status).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("refuses a format it does not read instead of printing an empty index", () => {
   const dir = mkdtempSync(join(tmpdir(), "reflect-index-unknown-"));
   try {
