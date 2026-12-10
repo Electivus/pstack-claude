@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { NestedCallRecorder } from "../plugins/node_modules/@earendil-works/pi-coding-agent/dist/core/nested-tool-calls.js";
 import { SessionManager } from "../plugins/node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js";
 
 const script = fileURLToPath(new URL("../plugins/pstack/skills/reflect/scripts/index-transcript.mjs", import.meta.url));
@@ -63,24 +64,39 @@ test("indexes prompts, compactions and tool calls by source line", () => {
   }
 });
 
+function piSession(dir) {
+  const session = SessionManager.create(join(dir, "workspace"), join(dir, "sessions"), { id: "indexed" });
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+  const calls = (...names) =>
+    session.appendMessage({
+      role: "assistant",
+      content: [text("ordinary reply"), ...names.map((name, index) => ({ type: "toolCall", id: `call-${index}`, name, arguments: { command: "omit this input" } }))],
+      api: "sample",
+      provider: "sample",
+      model: "sample",
+      usage,
+      stopReason: "toolUse",
+      timestamp: 1,
+    });
+  const result = (toolName, fields = {}) =>
+    session.appendMessage({ role: "toolResult", toolCallId: "call-0", toolName, content: [text("omit this result")], isError: false, timestamp: 1, ...fields });
+  return { session, calls, result };
+}
+
+// The record Pi leaves on a tool result for the calls that tool made to other tools.
+function nestedCalls(...names) {
+  const recorder = new NestedCallRecorder();
+  names.forEach((name, index) => {
+    const call = { type: "toolCall", id: `call-0/${index + 1}`, name, arguments: { path: "omit this input" } };
+    recorder.finish(recorder.start(call), false, "");
+  });
+  return recorder.snapshot();
+}
+
 test("indexes the branch of a Pi session that ends at its last entry", () => {
   const dir = mkdtempSync(join(tmpdir(), "reflect-index-pi-"));
   try {
-    const session = SessionManager.create(join(dir, "workspace"), join(dir, "sessions"), { id: "indexed" });
-    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    const calls = (...names) =>
-      session.appendMessage({
-        role: "assistant",
-        content: [text("ordinary reply"), ...names.map((name, index) => ({ type: "toolCall", id: `call-${index}`, name, arguments: { command: "omit this input" } }))],
-        api: "sample",
-        provider: "sample",
-        model: "sample",
-        usage,
-        stopReason: "toolUse",
-        timestamp: 1,
-      });
-    const result = (toolName) =>
-      session.appendMessage({ role: "toolResult", toolCallId: "call-0", toolName, content: [text("omit this result")], isError: false, timestamp: 1 });
+    const { session, calls, result } = piSession(dir);
 
     session.appendModelChange("sample", "sample");
     const opening = session.appendMessage({ role: "user", content: "Which work should we defer?", timestamp: 1 });
@@ -118,6 +134,68 @@ test("indexes the branch of a Pi session that ends at its last entry", () => {
         ],
       },
     ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("counts the calls a Pi tool made to other tools apart from the model's own", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reflect-index-nested-"));
+  try {
+    const { session, calls, result } = piSession(dir);
+    session.appendMessage({ role: "user", content: "Which files did the script read?", timestamp: 1 });
+    const firstCalls = calls("codemode", "read");
+    const kept = result("codemode", { nestedCalls: nestedCalls("read", "bash", "read") });
+    calls("codemode");
+    result("codemode", { nestedCalls: nestedCalls("write") });
+    session.branchWithSummary(kept, "The other branch wrote a file.");
+    result("read");
+    const lastCalls = calls("codemode");
+    const cut = nestedCalls(...Array(300).fill("grep"));
+    const cutResult = result("codemode", { nestedCalls: cut });
+    expect(cut.complete).toBe(false);
+
+    const transcript = session.getSessionFile();
+    const rows = readFileSync(transcript, "utf8").trimEnd().split("\n");
+    const lineOf = (id) => rows.findIndex((row) => JSON.parse(row).id === id) + 1;
+
+    const index = run(transcript);
+    expect(index.stderr).toBe("");
+    expect(index.status).toBe(0);
+    expect(JSON.parse(index.stdout.trim().split("\n").at(-1))).toEqual({
+      type: "totals",
+      lines: rows.length,
+      malformedLines: 0,
+      tools: [
+        { name: "codemode", count: 2, firstLine: lineOf(firstCalls), lastLine: lineOf(lastCalls) },
+        { name: "read", count: 1, firstLine: lineOf(firstCalls), lastLine: lineOf(firstCalls) },
+      ],
+      nestedTools: [
+        { name: "read", count: 2, firstLine: lineOf(kept), lastLine: lineOf(kept) },
+        { name: "bash", count: 1, firstLine: lineOf(kept), lastLine: lineOf(kept) },
+        { name: "grep", count: cut.calls.length, firstLine: lineOf(cutResult), lastLine: lineOf(cutResult) },
+      ],
+      nestedIncomplete: { count: 1, firstLine: lineOf(cutResult), lastLine: lineOf(cutResult) },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Pi's bash tool gives the shell a socket as stdout, as spawnSync does here.
+// Ending a socket shuts it down for every process that holds it.
+const posix = process.platform === "win32" ? test.skip : test;
+posix("leaves stdout open for the command chained after it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reflect-index-chained-"));
+  try {
+    const transcript = join(dir, "session.jsonl");
+    writeFileSync(transcript, `${JSON.stringify(user("Which work should we defer?"))}\n`);
+    const stdoutIsSocket = `node -e 'console.log(require("node:fs").fstatSync(1).isSocket())'`;
+    const chained = spawnSync("sh", ["-c", `${stdoutIsSocket}; node "$0" "$1"; echo "exit=$?"`, script, transcript], { encoding: "utf8" });
+    const lines = chained.stdout.trim().split("\n");
+    expect(lines[0]).toBe("true");
+    expect(lines.at(-1)).toBe("exit=0");
+    expect(chained.status).toBe(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
