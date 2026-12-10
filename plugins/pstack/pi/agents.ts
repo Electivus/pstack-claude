@@ -606,6 +606,8 @@ export class AgentRunner {
     const ended: AgentState = { kind: "ended", record: stopped };
     this.agents.set(record.agent.id, ended);
     this.persist(stopped);
+    // No tool result carries a stopped agent's text, so a reason of the host's own joins the context as a stop's notice does.
+    if (stopped.finalText !== INTERRUPTED) this.pi.sendMessage(noticeOf(stopped, sessionFile(record.agent), false), { triggerTurn: false });
     return ended;
   }
 
