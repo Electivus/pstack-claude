@@ -8,13 +8,13 @@
     },
     "plugins/pstack/skills/architect/SKILL.md": {
       "kind": "policy",
-      "why": "Requires a live probe of an external runtime the design plugs into, with each grounding fact labelled live, code, or inference, before the sketch, and requires comparing accepted deviations with the saved sketch and rationale, and updating them, before each implementation unit closes. Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
+      "why": "Requires a live probe of an external runtime the design plugs into, with each grounding fact labelled live, code, or inference, before the sketch, and requires comparing accepted deviations with the saved sketch and rationale, and updating them, before each implementation unit closes.",
       "since": "0.9.34",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/arena/SKILL.md": {
       "kind": "policy",
-      "why": "Asks each candidate for what could break and how to verify it, says only a dispatch failure skips the cross-judge, settles a disagreement on an observable fact with the smallest probe and cites it in the synthesis note, and merges every candidate's risks and checks into the synthesis, with convergence waiving grafting only. Outputs lists the probe and the merged and dropped risks and checks in the synthesis note. Names the Codex seat, a sheet value that runs a candidate or judge on the Codex CLI, and the Orca seat, which runs one as an Orca worker, and links both references. Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
+      "why": "Asks each candidate for what could break and how to verify it, says only a dispatch failure skips the cross-judge, settles a disagreement on an observable fact with the smallest probe and cites it in the synthesis note, and merges every candidate's risks and checks into the synthesis, with convergence waiving grafting only. Outputs lists the probe and the merged and dropped risks and checks in the synthesis note. Names the Codex seat, a sheet value that runs a candidate or judge on the Codex CLI, and the Orca seat, which runs one as an Orca worker, and links both references.",
       "since": "0.9.151",
       "upstream": "not-proposed"
     },
@@ -50,14 +50,8 @@
     },
     "plugins/pstack/skills/how/SKILL.md": {
       "kind": "policy",
-      "why": "Asks the explainer to name the subsystem's run, debug, and log entry points, with the command, the file that defines it, and what it shows, so the parent can observe the system instead of only reading it. Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
+      "why": "Asks the explainer to name the subsystem's run, debug, and log entry points, with the command, the file that defines it, and what it shows, so the parent can observe the system instead of only reading it.",
       "since": "0.9.154",
-      "upstream": "not-proposed"
-    },
-    "plugins/pstack/skills/interrogate/SKILL.md": {
-      "kind": "policy",
-      "why": "Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
-      "since": "0.9.176",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/no-comments/SKILL.md": {
@@ -68,13 +62,13 @@
     },
     "plugins/pstack/skills/poteto-help/SKILL.md": {
       "kind": "port-feature",
-      "why": "Routes installation, model-sheet loading, and persistent routing preferences to the current runtime's setup sources, gives installed playbooks precedence over upstream guides, and keeps the port's public skill loading, principles read by path, verification-skill naming, local-worker advice, driver and built-in equivalents, excluded make-bot-ui row, and orchestrate wording as prose changes in this fork, and routes \"stack them, don't ship\" to Autopilot-stack, because neither autopilot merges. Points a Claude Code cloud session to PSTACK_SESSION_HOOK=off, since its sheet does not persist.",
+      "why": "Routes installation, model-sheet loading, and persistent routing preferences to the current runtime's setup sources, gives installed playbooks precedence over upstream guides, and keeps the port's public skill loading, hidden principles, verification-skill naming, local-worker advice, driver and built-in equivalents, excluded make-bot-ui row, and orchestrate wording as prose changes in this fork, and routes \"stack them, don't ship\" to Autopilot-stack, because neither autopilot merges. Points a Claude Code cloud session to PSTACK_SESSION_HOOK=off, since its sheet does not persist.",
       "since": "0.9.71",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/poteto-mode/SKILL.md": {
       "kind": "policy",
-      "why": "Adds the Platform Adaptation section, whose runtime sentence the generator stamps from RUNTIMES, with its task-tool and todo.md fallback (per task slug when sessions share a checkout, and beside the short update_plan list that only the desktop app's main conversation keeps), keeps a skipped playbook step in the todolist as a skip line, the run-or-verify driver line, which also covers proofs that drive a host app, IDE, or agent runtime, a Shipping trigger for any request to merge, land, or ship PRs, a blast-radius trigger for a change that adds a file to a directory several runtimes or consumers load, the deploy-platform and defect-severity triggers, the focused-fix exception to the architect trigger, the port's principle summaries, the project playbooks paragraph, and the closed-review-gate rule that the Codex and Pi mappings point to, and it uses the namespaced pstack:poteto-agent name, gives each parallel delegate its own scratch subdirectory and REPL names, says an overwritten PR body comes back from GitHub's userContentEdits, extends the Attack the Premise summary to a second wait or retry for an external state change, requires stopping an abandoned agent before replacing it, renders every reply item as prose, layers technical-writing on top of unslop, points the bot-review trigger at the triage rubric, and lets a level above xhigh that the sheet sets for a role stand, since the port's setup offers max where upstream's budget step capped at xhigh. Names the Codex seat, a sheet value that runs a role on the Codex CLI in place of the Agent call, and the Orca seat, which runs it as an Orca worker, and links both references. Sends an independent verifier or reviewer of another agent's change to the first Codex seat, or Orca seat from another family than the parent, of the arena cross-judge pool in place of the swarm workers model. Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
+      "why": "Adds the Platform Adaptation section, whose runtime sentence the generator stamps from RUNTIMES, with its task-tool and todo.md fallback (per task slug when sessions share a checkout, and beside the short update_plan list that only the desktop app's main conversation keeps), keeps a skipped playbook step in the todolist as a skip line, the run-or-verify driver line, which also covers proofs that drive a host app, IDE, or agent runtime, a Shipping trigger for any request to merge, land, or ship PRs, a blast-radius trigger for a change that adds a file to a directory several runtimes or consumers load, the deploy-platform and defect-severity triggers, the focused-fix exception to the architect trigger, the port's principle summaries, the project playbooks paragraph, and the closed-review-gate rule that the Codex and Pi mappings point to, and it uses the namespaced pstack:poteto-agent name, gives each parallel delegate its own scratch subdirectory and REPL names, says an overwritten PR body comes back from GitHub's userContentEdits, extends the Attack the Premise summary to a second wait or retry for an external state change, requires stopping an abandoned agent before replacing it, renders every reply item as prose, layers technical-writing on top of unslop, points the bot-review trigger at the triage rubric, and lets a level above xhigh that the sheet sets for a role stand, since the port's setup offers max where upstream's budget step capped at xhigh. Names the Codex seat, a sheet value that runs a role on the Codex CLI in place of the Agent call, and the Orca seat, which runs it as an Orca worker, and links both references. Sends an independent verifier or reviewer of another agent's change to the first Codex seat, or Orca seat from another family than the parent, of the arena cross-judge pool in place of the swarm workers model.",
       "since": "0.9.2",
       "upstream": "not-proposed"
     },
@@ -386,14 +380,8 @@
     },
     "plugins/pstack/skills/tdd/SKILL.md": {
       "kind": "policy",
-      "why": "Requires quoting the failure content, not the assertion line, as evidence that the new test fails for the intended reason. Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
+      "why": "Requires quoting the failure content, not the assertion line, as evidence that the new test fails for the intended reason.",
       "since": "0.9.21",
-      "upstream": "not-proposed"
-    },
-    "plugins/pstack/skills/why/SKILL.md": {
-      "kind": "policy",
-      "why": "Drops Cursor's disable-model-invocation: true, because the routing mandate has the model invoke this skill with the Skill tool, which refuses a skill that carries the flag. Every other skill keeps Cursor's invocation flags, a policy this fork keeps, where the port it forks drops the flag on every skill, to follow Cursor's pstack and keep the skills' descriptions out of each session's context.",
-      "since": "0.9.176",
       "upstream": "not-proposed"
     }
   },
@@ -420,7 +408,7 @@
     },
     "plugins/pstack/skills/thermos/SKILL.md": {
       "kind": "port-feature",
-      "why": "Sets both reviewers' model from the thermos reviewers line in pstack-models.md, so the override sheet reaches them, and passes each reviewer its rubric's path, because the rubric skills keep upstream's disable-model-invocation and the Skill tool refuses them.",
+      "why": "Sets both reviewers' model from the thermos reviewers line in pstack-models.md, so the override sheet reaches them.",
       "since": "0.9.115",
       "upstream": "not-proposed"
     }
