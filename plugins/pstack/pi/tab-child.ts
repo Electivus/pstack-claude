@@ -92,7 +92,7 @@ export function writeLaunchScript(files: LaunchFiles, cwd: string, argv: string[
   writeFileSync(script, launch, { mode: 0o600 });
 }
 
-function removeLaunchFiles(files: LaunchFiles): void {
+export function removeLaunchFiles(files: LaunchFiles): void {
   for (const file of Object.values(files)) remove(file);
 }
 
