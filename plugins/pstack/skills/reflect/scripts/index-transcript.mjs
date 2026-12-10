@@ -5,8 +5,13 @@
 //
 // Prints one JSON line per typed prompt and compaction summary with its source
 // line number, then a `totals` line with the count and the first and last line
-// of each tool's calls. Exits 1 on a file in any other format, which would
-// otherwise index as a session that called no tools.
+// of each tool's calls. For a Pi session, `nestedTools` counts the calls a tool
+// such as codemode made to other tools, at the line of that tool's result, and
+// `nestedIncomplete` counts the results whose record of them Pi marked
+// incomplete: it dropped a call past its cap, omitted a call's arguments, or a
+// call never finished. A nested count may then be short. Exits 1 on a file in
+// any other format, which would otherwise index as a session that called no
+// tools.
 import { createReadStream } from "node:fs";
 import process from "node:process";
 import { Readable } from "node:stream";
@@ -68,6 +73,15 @@ function* piEntryEvents(record, line) {
     if (prompt) yield { type: "prompt", line, text: prompt };
   }
   if (record.message?.role === "assistant") yield* toolCalls(record.message, "toolCall", line);
+  if (record.message?.role === "toolResult") yield* nestedToolCalls(record.message.nestedCalls, line);
+}
+
+function* nestedToolCalls(nested, line) {
+  if (!Array.isArray(nested?.calls)) return;
+  for (const call of nested.calls) {
+    if (typeof call?.name === "string" && call.name) yield { type: "nestedTool", line, name: call.name };
+  }
+  if (nested.complete === false) yield { type: "nestedIncomplete", line };
 }
 
 // A Pi session keeps abandoned branches in the same file, and only its last
@@ -84,25 +98,36 @@ async function* piEvents(records) {
   for (const entry of [...piBranchEntries(entries, leaf)].reverse()) yield* entry.events;
 }
 
+function tally(totals, name, line) {
+  const total = totals.get(name) ?? { name, count: 0, firstLine: line, lastLine: line };
+  total.count++;
+  total.lastLine = line;
+  totals.set(name, total);
+}
+
 async function* indexTranscript(path) {
   const counts = { lines: 0, malformedLines: 0 };
   const tools = new Map();
+  const nestedTools = new Map();
+  let nestedIncomplete;
   const records = numberedRecords(path, counts);
   const head = await records.next();
   const events = isPiHeader(head.value?.record) ? piEvents(records) : claudeEvents(path, head.done ? records : prepend(head.value, records));
 
   for await (const event of events) {
-    if (event.type !== "tool") {
-      yield `${JSON.stringify(event)}\n`;
-      continue;
-    }
-    const totals = tools.get(event.name) ?? { name: event.name, count: 0, firstLine: event.line, lastLine: event.line };
-    totals.count++;
-    totals.lastLine = event.line;
-    tools.set(event.name, totals);
+    if (event.type === "tool") tally(tools, event.name, event.line);
+    else if (event.type === "nestedTool") tally(nestedTools, event.name, event.line);
+    else if (event.type === "nestedIncomplete") {
+      nestedIncomplete ??= { count: 0, firstLine: event.line };
+      nestedIncomplete.count++;
+      nestedIncomplete.lastLine = event.line;
+    } else yield `${JSON.stringify(event)}\n`;
   }
 
-  yield `${JSON.stringify({ type: "totals", ...counts, tools: [...tools.values()] })}\n`;
+  const totals = { type: "totals", ...counts, tools: [...tools.values()] };
+  if (nestedTools.size) totals.nestedTools = [...nestedTools.values()];
+  if (nestedIncomplete) totals.nestedIncomplete = nestedIncomplete;
+  yield `${JSON.stringify(totals)}\n`;
 }
 
 const args = process.argv.slice(2);
@@ -111,7 +136,8 @@ if (args.length !== 1 || !args[0]) {
   process.exitCode = 2;
 } else {
   try {
-    await pipeline(Readable.from(indexTranscript(args[0])), process.stdout);
+    // Ending stdout shuts a socket down for the shell too, and its next command dies with SIGPIPE.
+    await pipeline(Readable.from(indexTranscript(args[0])), process.stdout, { end: false });
   } catch (error) {
     console.error(`index-transcript: ${error.message}`);
     process.exitCode = 1;
