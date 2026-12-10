@@ -80,9 +80,10 @@ describe("the routing block in each runtime's copy of the mandate", () => {
 
   test("a copy without the block fails the plan and names the file", () => {
     const root = repoCopy();
-    const agy = `${PLUGIN}/hooks/session-start-agy.md`;
-    edit(root, agy, (text) => text.replace(BLOCK_OPEN, "when a task needs it."));
-    expect(() => plan(root)).toThrow(`${agy}: no routing block`);
+    // The VS Code rule sits outside hooks/, so only the wider routing block's stamp reads it.
+    const rule = `${PLUGIN}/rules/pstack-routing.md`;
+    edit(root, rule, (text) => text.replace(BLOCK_OPEN, "when a task needs it."));
+    expect(() => plan(root)).toThrow(`${rule}: no routing block`);
   });
 
   test("a copy whose direct-entry line lost its skill list fails the plan and names the file", () => {
@@ -95,6 +96,6 @@ describe("the routing block in each runtime's copy of the mandate", () => {
   test("a mandate without the block fails the plan and names the mandate", () => {
     const root = repoCopy();
     edit(root, MANDATE, (text) => text.replace(BLOCK_OPEN, "when a task needs it."));
-    expect(() => plan(root)).toThrow(`${MANDATE}: no routing block`);
+    expect(() => plan(root)).toThrow(`${MANDATE}: missing shared routing criteria block to stamp`);
   });
 });

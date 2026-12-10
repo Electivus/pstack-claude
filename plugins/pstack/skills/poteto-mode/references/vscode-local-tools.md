@@ -22,7 +22,7 @@ pstack skills are written in Claude Code tool language (the `Skill` tool, the `A
 | Ask the human a fixed-choice question (`AskUserQuestion`) | `vscode_askQuestions` with a `questions` list. Each question has a `header` of at most 50 characters, a `question` of at most 200, `options`, and optionally `multiSelect` and `allowFreeformInput`. |
 | Load a deferred tool | `tool_search` |
 | Call an MCP tool (`mcp__<server>__<tool>`) | The tool by the name that your tool list or `tool_search` gives. There is no `mcp__` prefix convention to scan for. |
-| Schedule a self-paced re-invocation (`ScheduleWakeup`, the `loop` skill) | None. Rerun the step yourself on the user's next turn. |
+| Schedule a self-paced re-invocation (`ScheduleWakeup`, the `loop` skill) | None. Count the session as unable to wake itself, and rerun the step yourself on the user's next turn. |
 | Search Claude Code transcripts under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/` | See Transcripts below. |
 
 ## Subagent policy

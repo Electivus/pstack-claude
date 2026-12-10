@@ -7,8 +7,9 @@ const root = join(import.meta.dir, "..");
 const upstream = ["michael-denyer", "pstack-claude"].join("/");
 // Upstream merges bring back upstream's install commands and support links.
 // A mention of the upstream repository may stay only to credit it: as link
-// text, as a link to the repository itself, or as a numbered issue or PR.
-const credit = /^(?:\]|\)|\/(?:issues|pull)\/\d)/;
+// text, as a link to the repository itself, or as a numbered issue, PR, or
+// Actions run, which a recorded watch-pr fixture cites.
+const credit = /^(?:\]|\)|\/(?:issues|pull|actions\/runs)\/[\d$])/;
 
 test("install commands, support links, and manifests name the Electivus fork", () => {
   const files = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
