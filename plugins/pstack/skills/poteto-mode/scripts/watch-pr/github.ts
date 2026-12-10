@@ -13,7 +13,11 @@ import {
 } from "./workflow-runs.ts";
 import { spawn } from "node:child_process";
 import { DeadlineExceeded, type WatchDeadline } from "./deadline.ts";
-import { GRAPHQL_REFUSAL, WatcherQueryError } from "./query-error.ts";
+import {
+  GRAPHQL_REFUSAL,
+  unresolvedMessage,
+  WatcherQueryError,
+} from "./query-error.ts";
 import type * as T from "./types.ts";
 import { nonEmpty, parsePrNumber } from "./types.ts";
 export const REVIEW_THREADS_QUERY =
@@ -132,6 +136,14 @@ function commandJson(result: CommandResult, label: string): unknown {
       kind: "graphql-refused",
       retryable: false,
       detail: `This Claude Code session refuses GitHub GraphQL, which watch-pr and ship-pr read the PR through. ${refusal.trim().slice(0, 240)}`,
+    });
+  const unresolved =
+    result.code === 0 ? undefined : unresolvedMessage(result.stderr);
+  if (unresolved !== undefined)
+    throw new WatcherQueryError({
+      kind: "not-found",
+      retryable: false,
+      detail: unresolved,
     });
   if (result.code !== 0)
     throw new WatcherQueryError({

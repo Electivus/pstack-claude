@@ -1,7 +1,7 @@
 // slash.ts copies pi's slash expansion, which pi does not export. Its helpers are checked here against the
 // installed pi's own, so a pi release that changes them fails instead of drifting.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -57,6 +57,43 @@ describe.skipIf(!installed || (tooOld && !required))(`slash expansion matches th
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+// Pi's own skill expansion is a method of its session, so this starts a session of each Pi in an agent directory
+// of its own, with one skill in an installed package and one in the agent directory.
+const sessionPis = { "the copy of pi in plugins/": () => Bun.resolveSync("@earendil-works/pi-coding-agent", join(import.meta.dir, "../../plugins/pstack/pi")) };
+if (installed && (!tooOld || required)) sessionPis[`the installed pi ${installed.version}`] = () => join(piDir, "dist/index.js");
+
+describe("a skill expands as a pi session expands it, from a package and from the agent directory", () => {
+  for (const [label, entry] of Object.entries(sessionPis)) {
+    test(label, async () => {
+      const pi = await import(pathToFileURL(entry()).href);
+      const root = mkdtempSync(join(tmpdir(), "pstack-slash-"));
+      let session;
+      try {
+        const [agentDir, cwd, pkg] = ["agent", "work", "package"].map((name) => join(root, name));
+        const skill = (dir, name) => {
+          mkdirSync(join(dir, name), { recursive: true });
+          writeFileSync(join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: A test skill.\n---\n# ${name}\n\nRead references/notes.md.\n`);
+        };
+        mkdirSync(cwd);
+        skill(join(pkg, "skills"), "packaged");
+        skill(join(agentDir, "skills"), "personal");
+        writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "demo-package", pi: { skills: ["./skills"] } }));
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [pkg] }));
+        let api;
+        const resourceLoader = new pi.DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noContextFiles: true, extensionFactories: [(extensionApi) => void (api = extensionApi)] });
+        await resourceLoader.reload();
+        ({ session } = await pi.createAgentSession({ cwd, agentDir, resourceLoader, sessionManager: pi.SessionManager.inMemory() }));
+        for (const text of ["/skill:packaged", "/skill:packaged with  arguments ", "/skill:personal", "/skill:absent a"]) {
+          expect([text, expandSlash(api.getCommands(), text)]).toEqual([text, session._expandSkillCommand(text)]);
+        }
+      } finally {
+        session?.dispose();
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
 });
 
 test("an empty quoted argument is kept, as in pi 1.4.0", () => {

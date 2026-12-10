@@ -36,9 +36,16 @@ if (scenario === 'slow') {
 }
 const noCi = scenario.startsWith('no-ci');
 const fail = (stderr) => { console.error(stderr); process.exit(1); };
+// GitHub's GraphQL answer for a name or number it cannot resolve, as gh api graphql prints it and as gh's own commands do.
+const unresolved = {
+  'repository-not-found': ["Could not resolve to a Repository with the name 'owner/repo'.", 'repository'],
+  'pull-request-not-found': ['Could not resolve to a PullRequest with the number of 1.', 'repository.pullRequest'],
+}[scenario];
 let value;
 if (scenario === 'graphql-rate-limited' && args[0] === 'api' && args[1] === 'graphql') {
   fail('gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)');
+} else if (unresolved) {
+  fail(args[0] === 'api' ? 'gh: ' + unresolved[0] : 'GraphQL: ' + unresolved[0] + ' (' + unresolved[1] + ')');
 } else if (args.some(a => a.includes('query PullRequestFacts'))) {
   value = { data: { repository: { pullRequest: { headRefOid: 'head', baseRef: { target: { oid: 'base' } }, mergeable: 'MERGEABLE', mergeStateStatus: scenario === 'no-ci-blocked' ? 'BLOCKED' : 'CLEAN', reviewDecision: noCi ? null : 'APPROVED', headRefName: 'feature', baseRefName: 'main', state: 'OPEN', mergedAt: null, isDraft: false } } } };
 } else if (args[0] === 'pr' && args[1] === 'checks') {
@@ -453,6 +460,41 @@ it("still retries a GraphQL 403 that can clear, such as a secondary rate limit",
     failure: { kind: "command-exit", retryable: true },
   });
 });
+
+// A retry cannot change these answers, and the default budget would wait 12 minutes for it.
+for (const [scenario, mode, message] of [
+  [
+    "repository-not-found",
+    [],
+    "Could not resolve to a Repository with the name 'owner/repo'.",
+  ],
+  [
+    "pull-request-not-found",
+    [],
+    "Could not resolve to a PullRequest with the number of 1.",
+  ],
+  [
+    "repository-not-found",
+    ["--stack"],
+    "Could not resolve to a Repository with the name 'owner/repo'.",
+  ],
+] as const)
+  it(`stops on the first read when GitHub answers ${scenario}${mode.length ? ` to ${mode.join(" ")}` : ""}`, () => {
+    const result = run(scenario, [...mode, "--timeout", "2"]);
+    expect(result.status).toBe(7);
+    expect(JSON.parse(result.stdout.trim())).toMatchObject({
+      kind: "BLOCKER",
+      blocker: {
+        kind: "status-query",
+        failures: 1,
+        failure: { kind: "not-found", retryable: false, detail: message },
+      },
+    });
+    expect(result.calls).toHaveLength(1);
+    const pretty = run(scenario, [...mode, "--timeout", "2", "--pretty"]);
+    expect(pretty.stdout).toContain(`detail=${message}`);
+    expect(pretty.stdout).toContain("action=check the repository");
+  });
 
 // Replays the shape of grafana/grafana#138293 and #138385: every reported
 // check passed, and a cancelled run (even with zero check runs) does not
