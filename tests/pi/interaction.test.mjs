@@ -244,7 +244,8 @@ describe("schedule_wakeup", () => {
     writeFileSync(join(dir, "tpl.md"), "---\ndescription: t\n---\nTEMPLATE-MARKER first=$1 rest=${@:2} all=$ARGUMENTS\n");
     writeFileSync(join(dir, "other.md"), "OTHER-BODY-MARKER");
     pi.slashCommands.push(
-      { name: "skill:babysit", source: "skill", sourceInfo: { path: join(dir, "SKILL.md"), baseDir: dir } },
+      // Pi's baseDir is the root it found the skill under, not the skill's folder.
+      { name: "skill:babysit", source: "skill", sourceInfo: { path: join(dir, "SKILL.md"), baseDir: w.cwd } },
       { name: "review", source: "prompt", sourceInfo: { path: join(dir, "tpl.md") } },
       { name: "loop", source: "prompt", sourceInfo: { path: join(dir, "other.md") } },
       { name: "skill:gone", source: "skill", sourceInfo: { path: join(dir, "missing.md"), baseDir: dir } },

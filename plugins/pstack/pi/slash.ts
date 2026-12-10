@@ -1,5 +1,6 @@
 import type { SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 // Pi expands "/skill:name args" and "/template args" only inside sendUserMessage, and its package exports
 // none of the code that does it. This is that code from pi 1.5.1 (AgentSession._expandSkillCommand,
@@ -82,9 +83,10 @@ function expandSkillCommand(commands: readonly SlashCommandInfo[], text: string)
   const args = spaceIndex === -1 ? "" : text.slice(spaceIndex + 1).trim();
   const skill = commands.find((c) => c.source === "skill" && c.name === name);
   if (!skill) return text;
-  const { path, baseDir } = skill.sourceInfo;
+  // Pi prints the skill's folder. sourceInfo.baseDir is the root the skill was found under: a package, or the agent directory.
+  const { path } = skill.sourceInfo;
   const body = stripFrontmatter(readFileSync(path, "utf8")).trim();
-  const block = `<skill name="${name.slice("skill:".length)}" location="${path}">\nReferences are relative to ${baseDir}.\n\n${body}\n</skill>`;
+  const block = `<skill name="${name.slice("skill:".length)}" location="${path}">\nReferences are relative to ${dirname(path)}.\n\n${body}\n</skill>`;
   return args ? `${block}\n\n${args}` : block;
 }
 
