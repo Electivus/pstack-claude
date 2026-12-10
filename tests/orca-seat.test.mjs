@@ -562,6 +562,12 @@ posix("a start that times out names its dispatch in the error, and the seat repo
   expect(sub(result.calls, "worker-release")).toEqual([]);
 });
 
+test("a record the fake has created and not yet written reads as no calls", () => {
+  const { calls, record } = fixture();
+  writeFileSync(record, "");
+  expect(calls()).toEqual([]);
+});
+
 // Wait for the record to show `name`, then signal the seat.
 async function signalAfter(seat, calls, name, signal = "SIGTERM") {
   for (let i = 0; i < 400 && !sub(calls(), name).length; i++) await new Promise((r) => setTimeout(r, 10));
