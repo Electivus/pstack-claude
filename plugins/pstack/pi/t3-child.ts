@@ -272,7 +272,7 @@ async function launchRun(mcp: T3Mcp, { requestId, title, threadId, onWorktree }:
 }
 
 // No stop bounds a restored session's reap, so each call gives up after the ten grace periods of silence that a steer gets, and so does the wait for the thread to settle, however many calls it makes.
-export async function cancelOrphan(orphan: T3Task | T3Request, graceMs: number): Promise<Reaped> {
+export async function cancelOrphan(orphan: T3Task | T3Request, graceMs: number, onFound?: (task: T3Task) => void): Promise<Reaped> {
   const session = t3Session();
   if (!session) return "orphan";
   const mcp = new T3Mcp(session);
@@ -289,6 +289,7 @@ export async function cancelOrphan(orphan: T3Task | T3Request, graceMs: number):
     // A resume's thread is known and its next message goes there, so the agent is not held for a send that may never pass.
     return { gaveUp: `The Pi session that resumed this agent ended before T3 Code answered, and pstack could not find the resume's task to cancel it, so thread ${orphan.threadId} may still be running: ${error}` };
   }
+  if (task !== orphan) onFound?.(task);
   try {
     await mcp.call(Type.Unknown(), "task_cancel", { taskId: task.taskId, reason: "its Pi session ended" }, deadline());
     await settled(mcp, task.threadId, undefined, deadline());
@@ -302,12 +303,18 @@ export async function cancelOrphan(orphan: T3Task | T3Request, graceMs: number):
 
 type T3Record = { parentPid: number; t3TaskId?: string; t3RequestId?: string; agent: { description: string; t3ThreadId?: string } };
 
+// The task that a repeated launch named, for the later looks at that record, since a repeat that T3 Code does not recognise puts another notice in a thread.
+// It stays out of the record: a first launch's thread may hold only that notice, so a message to the agent must not resume there.
+const found = new WeakMap<T3Record, T3Task>();
+
 export const t3Host = {
   fate: ({ t3TaskId, t3RequestId, parentPid }: T3Record): Fate =>
     t3TaskId === undefined && t3RequestId === undefined ? "gone" : parentPid !== process.pid && alive(parentPid) ? "kept" : "orphan",
-  reap: async ({ t3TaskId, t3RequestId, agent }: T3Record, graceMs: number): Promise<Reaped> => {
-    const orphan = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : t3RequestId && { requestId: t3RequestId, title: agent.description, threadId: agent.t3ThreadId };
-    return orphan ? cancelOrphan(orphan, graceMs) : "orphan";
+  reap: async (record: T3Record, graceMs: number): Promise<Reaped> => {
+    const { t3TaskId, t3RequestId, agent } = record;
+    const task = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : found.get(record);
+    const orphan = task ?? (t3RequestId && { requestId: t3RequestId, title: agent.description, threadId: agent.t3ThreadId });
+    return orphan ? cancelOrphan(orphan, graceMs, (named) => found.set(record, named)) : "orphan";
   },
   notEnded: ({ t3TaskId, t3RequestId }: T3Record): string => `T3 Code task ${t3TaskId ?? `of launch request ${t3RequestId}`} has not been cancelled`,
 };
