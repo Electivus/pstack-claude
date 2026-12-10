@@ -94,7 +94,7 @@ No skill file carries a Pi line. poteto-mode's Platform Adaptation section point
 
 | Skill | On Pi |
 |-------|-------|
-| `poteto-mode` | The todolist falls back to `todo.md`, and the Subagents defaults map through Subagent policy above. The Eval and Session pickup playbooks read transcripts from the Pi sessions directory (see Tool actions). |
+| `poteto-mode` | The todolist falls back to `todo.md`, and the Subagents defaults map through Subagent policy above. The Eval and Session pickup playbooks read transcripts from the Pi sessions directory (see Tool actions). Pi writes no `agent-<id>.meta.json`. The `description` of the `agent` call that started a subagent is in the parent session: each entry with `customType: "pstack-agents"` holds it as `data.agent.description`, beside the `data.agent.sessionId` that ends the subagent's transcript file name. |
 | `interrogate` | Adversaries dispatch through `agent` with the same `subagent_type` and `model` (see Subagent policy). Keep the panel on distinct models (see Model names). |
 | `recall` | Search the Pi sessions directory for this workspace (see Tool actions). Do not list or read `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/`: it holds Claude Code transcripts, not this session's history. Match on `type: "message"` entries and their `message.role`. |
 | `show-me-your-work` | Check the log against this run's Pi session file (see Tool actions), not a Claude Code transcript. |
