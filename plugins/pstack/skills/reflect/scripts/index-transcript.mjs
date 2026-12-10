@@ -111,7 +111,8 @@ if (args.length !== 1 || !args[0]) {
   process.exitCode = 2;
 } else {
   try {
-    await pipeline(Readable.from(indexTranscript(args[0])), process.stdout);
+    // Ending stdout shuts a socket down for the shell too, and its next command dies with SIGPIPE.
+    await pipeline(Readable.from(indexTranscript(args[0])), process.stdout, { end: false });
   } catch (error) {
     console.error(`index-transcript: ${error.message}`);
     process.exitCode = 1;
