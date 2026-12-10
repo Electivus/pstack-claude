@@ -4,7 +4,7 @@ A Copilot session in VS Code runs the GitHub Copilot build of a VS Code agent pl
 
 ## Sub-features
 
-- `cop-hook` runs `hooks/session-start.mjs copilot` with `COPILOT_PLUGIN_ROOT` naming the copy.
+- `cop-hook` runs `hooks/session-start.sh copilot` with `COPILOT_PLUGIN_ROOT` naming the copy.
 - `cop-context` puts the routing instruction in the model's context. The host log does not show this part, see Gotchas.
 - `cop-no-rule` leaves the `.md` routing rule out of the context.
 - `cop-model` runs the session on the stored model.

@@ -681,8 +681,8 @@ describe("open-pstack CLI", () => {
       expect(existsSync(join(vibeDest, "ai.mistral.vibe", "hooks.toml"))).toBe(true);
       expect(readdirSync(join(vibeDest, "ai.mistral.vibe", "agents")).sort()).toEqual(expectedAgents);
       expect(existsSync(join(vibeDest, "skills", "poteto-mode", "SKILL.md"))).toBe(true);
-      expect(existsSync(join(vibeDest, "hooks", "session-start.mjs"))).toBe(true);
-      expect(existsSync(join(vibeDest, "skills", "setup-pstack", "scripts", "sheet.mjs"))).toBe(true);
+      expect(existsSync(join(vibeDest, "hooks", "session-start.sh"))).toBe(true);
+      expect(existsSync(join(vibeDest, "hooks", "session-start.ps1"))).toBe(true);
       // Rerun converges without nesting pstack/pstack.
       const vibeRerun = spawnSync(nodePath(), [packedCli, "--only", "vibe"], {
         env: userEnv(vibeTilde.s.home, {

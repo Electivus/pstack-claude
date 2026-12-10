@@ -3,17 +3,13 @@
 import { posix } from "node:path";
 import { code, codeList, PLUGIN, SKILLS } from "../plugin.mjs";
 
-// The fork's one SessionStart hook, for every runtime that runs one, and the
-// module it reads the sheet through.
-export const SESSION_START_MJS = `${PLUGIN}/hooks/session-start.mjs`;
-export const SHEET_MJS = `${SKILLS}/setup-pstack/scripts/sheet.mjs`;
+export const SESSION_START_SH = `${PLUGIN}/hooks/session-start.sh`;
+export const SESSION_START_PS1 = `${PLUGIN}/hooks/session-start.ps1`;
+export const READ_SHEET_SH = `${SKILLS}/setup-pstack/scripts/read-sheet.sh`;
+export const SHEET_AWK = `${SKILLS}/setup-pstack/scripts/sheet.awk`;
 export const MODEL_SHEET_JS = `${PLUGIN}/lib/model-sheet.mjs`;
 export const OFF_CASES = "tests/session-hook-off.test.mjs";
 export const WINDOWS_OFF_CASES = "tests/session-hook-windows.test.mjs";
-// The session hook's shared sheet cases, and the same cases run through each
-// runtime's command on Windows.
-export const SHEET_CASES = "tests/session-hook.test.mjs";
-export const WINDOWS_SHEET_CASES = "tests/session-hook-windows.test.mjs";
 
 // The SessionStart hook's statusMessage. Codex titles the hook with it in
 // its review list, and every runtime that reads it shows it while the hook

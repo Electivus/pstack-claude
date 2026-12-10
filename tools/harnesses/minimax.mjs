@@ -1,5 +1,5 @@
 import { code, PLUGIN } from "../plugin.mjs";
-import { OFF_CASES, panelSkills, roleSkills, SESSION_START_MJS, SHEET_CASES, SHEET_MJS, tierRoles } from "./shared.mjs";
+import { OFF_CASES, panelSkills, READ_SHEET_SH, roleSkills, SESSION_START_SH, tierRoles } from "./shared.mjs";
 
 // The manifests MiniMax Code 0.7.4 looks for in a plugin directory, in the
 // order its loader tries them. It reads the plugin through the reader for the
@@ -54,10 +54,12 @@ export default {
   envOptOut: "blocked",
   mapping: "minimax-tools.md",
   modelNames: minimaxModelNamesSection,
-  // MiniMax Code runs the Claude Code hooks file. Nothing here says which
-  // shell it uses on Windows, and the node command needs none in particular.
-  windowsHook: { form: "node", file: "hooks/hooks.json" },
-  sheetReaders: [{ file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES }],
+  windowsHook: {
+    form: "unknown",
+    file: "hooks/hooks.json",
+    why: "MiniMax Code runs the Claude Code hooks file, whose command starts a .sh script; nothing here says how MiniMax Code runs it on Windows",
+  },
+  sheetReaders: [{ file: SESSION_START_SH, through: [READ_SHEET_SH], cases: "tests/session-hook.test.mjs" }],
   reflect: { folder: "`.claude/skills/`", stated: "load from `.claude/skills/`, `.agents/skills/`, or `.minimax/skills/` in the workspace" },
   sessionHookOff: { form: "silent", cases: OFF_CASES },
   wakeUp: [{ when: "any session", answer: "able", stated: "count the session as able to wake itself while it stays open" }],

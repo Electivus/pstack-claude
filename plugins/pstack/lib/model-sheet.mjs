@@ -2,7 +2,7 @@
 // OpenCode). Zero external dependencies so every plugin loader can import it
 // directly.
 //
-// Grammar (matching tests/session-hook-sheets.mjs and setup-pstack's sheet.mjs):
+// Grammar (matching tests/session-hook-sheets.mjs and read-sheet.sh):
 // - UTF-16 LE when the file begins with 0xFF 0xFE (PowerShell 5.1 `>`);
 //   malformed UTF-16 LE counts as absent (returns undefined).
 // - UTF-8 otherwise.

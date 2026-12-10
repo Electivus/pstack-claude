@@ -95,16 +95,53 @@ jobs:
           bun-version: "1.4.4"
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      # The Copilot, Vibe, and VS Code Local tests launch powershell.exe. The
-      # runner's first Windows PowerShell launch takes from 2.5 s to over 10 s,
-      # so it is paid here and the 10 s timeout still catches a slow hook.
+      # The runner's first Windows PowerShell launch takes from 2.5 s to over
+      # 10 s, and the run steps above use pwsh, so without this step that cost
+      # lands in the first test. The first ConvertFrom-Json, which the Muse hook
+      # runs on models.json, took 1.5 s to over 10 s in the first Muse test
+      # with a sheet. Paid here, both leave the 10 s timeout to catch a hook
+      # launch that is slow every time.
       - name: Warm up Windows PowerShell
         shell: powershell
-        run: exit 0
+        run: "'{}' | ConvertFrom-Json | Out-Null"
       - name: Test Windows session hooks
         run: bun test --concurrent --max-concurrency=4 --timeout 10000 tests/session-hook-windows.test.mjs
         env:
           PSTACK_REQUIRE_WINDOWS_HOOK: "1"
+      # Pin PSScriptAnalyzer by SHA-256 from its GitHub release archive rather
+      # than pulling unpinned from PSGallery. PSAvoidUsingWriteHost is excluded
+      # because session-start.ps1 intentionally writes exact UTF-8 bytes via
+      # [Console]::Write without an extra newline.
+      - name: Lint PowerShell scripts with PSScriptAnalyzer
+        shell: bash
+        env:
+          PSSA_VERSION: "1.25.0"
+          PSSA_SHA256: 14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60
+          PSSA_ZIP: ${{ runner.temp }}/psscriptanalyzer.zip
+          PSSA_DEST: ${{ runner.temp }}/psscriptanalyzer
+        run: |
+          set -eo pipefail
+          curl --proto '=https' --tlsv1.2 --fail --no-progress-meter --show-error --location \
+            --output "$PSSA_ZIP" \
+            "https://github.com/PowerShell/PSScriptAnalyzer/releases/download/$PSSA_VERSION/PSScriptAnalyzer.$PSSA_VERSION.nupkg"
+          echo "$PSSA_SHA256  $PSSA_ZIP" | sha256sum --check
+          # shellcheck disable=SC2016 # PowerShell expands these, not bash
+          pwsh -NoProfile -NonInteractive -Command '
+            $ErrorActionPreference = "Stop"
+            $ProgressPreference = "SilentlyContinue"
+            Expand-Archive -LiteralPath $env:PSSA_ZIP -DestinationPath $env:PSSA_DEST -Force
+            Import-Module (Join-Path $env:PSSA_DEST "PSScriptAnalyzer.psd1")
+            $files = @(git ls-files "*.ps1")
+            if ($files.Count -eq 0) { throw "No tracked .ps1 files found" }
+            $findings = @(foreach ($file in $files) {
+              [Console]::Error.WriteLine("Analyzing $file")
+              Invoke-ScriptAnalyzer -Path $file -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
+            })
+            if ($findings.Count -gt 0) {
+              $findings | Format-Table -AutoSize RuleName,Severity,ScriptName,Line,Message
+              exit 1
+            }
+          '
 
   windows-worktree-audit:
     name: Windows worktree audit
@@ -445,7 +482,7 @@ jobs:
           shopt -s extglob failglob
           # shellcheck disable=SC2206 # FILES is a glob to expand here
           files=(test/$FILES.test.ts)
-          JAVA="$(command -v java)" bash "$GITHUB_WORKSPACE/.github/scripts/statechart-watchdog" node --disable-warning=ExperimentalWarning --test ${SELECT:+"$SELECT"} "${files[@]}"
+          JAVA="$(command -v java)" bash "$GITHUB_WORKSPACE/.github/scripts/statechart-watchdog.sh" node --disable-warning=ExperimentalWarning --test ${SELECT:+"$SELECT"} "${files[@]}"
 
   statechart-windows:
     name: Statechart on Windows
@@ -638,8 +675,8 @@ jobs:
             --offline --no-progress --include-fragments \
             --exclude-path node_modules --exclude-path .git '**/*.md'
 
-  # macOS differs from ubuntu where the audit, hooks, and installer look: BSD
-  # sed/du/readlink, case-insensitive APFS, and /var temp links.
+  # macOS differs from ubuntu where the audit, hooks, awk scripts, and installer
+  # look: BSD awk/sed/du/readlink, case-insensitive APFS, and /var temp links.
   macos-worktree-audit:
     name: macOS worktree audit
     runs-on: macos-26
@@ -661,7 +698,7 @@ jobs:
       # not been run on Windows.
       - name: Test the worktree audit
         run: bun test --timeout 30000 tests/worktree-audit.test.mjs tests/worktree-audit-census.test.mjs
-      - name: Test hooks and installer on macOS
+      - name: Test hooks, awk scripts, and installer on macOS
         run: |
           bun test \
             tests/session-hook.test.mjs \

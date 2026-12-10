@@ -26,7 +26,7 @@ Preconditions:
 - **Prompt.** Run `node $V/vscode-instance.mjs send <instance> "Probe <token>. Call no tools. Quote every line in your context that starts with 'Verification marker:', or say NONE."`.
 - **Host record.** Run `node $V/read-log.mjs local --since <since> --match <token> --wait 150 --user-data-dir <instance>/user-data --find <A> --find <B>`. `customizations` has `[applying] pstack-routing.md — automatically attached as pattern is **`, `contextIncluded` names `pstack-routing.md`, `markersDelivered` has `<B>: true` and `<A>: false`, and `replies` quotes `<B>`. With hooks on, `hooks` has a `SessionStart` span with `resultKind` `success` and `markersInHookOutput` has `<A>: true`. The hook ran, and VS Code did not send its output.
 - **Agents.** In the same output, `agents` names each system prompt file whose `<agents>` block lists the agents `runSubagent` can dispatch, the requests that sent it, and the names in it. `pstackAgentsMissing` lists each agent in `plugins/pstack/agents/` that no block names. `local-agents` passes when `pstackAgentsMissing` is `[]`. When no request in `main.jsonl` sent a block, `agents` says so and every pstack agent is missing.
-- **Hook run.** Run `node $V/read-log.mjs hooks <scratch>/loc-<n>/hooks.jsonl`. With chat preview features off it prints `[]`. With them on it prints one run of `node "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs" claude` that exits 0.
+- **Hook run.** Run `node $V/read-log.mjs hooks <scratch>/loc-<n>/hooks.jsonl`. With chat preview features off it prints `[]`. With them on it prints one run of `"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" claude` that exits 0.
 - **Cleanup.** Run `quit`, then `clean ... --evidence <scratch>/evidence/<name>`, which keeps the debug log.
 
 ## Gotchas

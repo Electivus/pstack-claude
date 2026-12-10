@@ -2,13 +2,13 @@ import { code, PLUGIN, SKILLS } from "../plugin.mjs";
 import {
   OFF_CASES,
   panelSkills,
+  READ_SHEET_SH,
   roleSkills,
-  SESSION_START_MJS,
-  SHEET_CASES,
-  SHEET_MJS,
+  SESSION_START_PS1,
+  SESSION_START_SH,
+  SHEET_AWK,
   tierRoles,
   WINDOWS_OFF_CASES,
-  WINDOWS_SHEET_CASES,
 } from "./shared.mjs";
 
 const ROLE_SKILLS_LINE = "Skills that dispatch on role models:";
@@ -57,7 +57,7 @@ export function copilotModelNamesSection(models) {
     "list (Claude, GPT, Gemini, Grok, and so on). pstack ships no default Copilot panel. If only one vendor is " +
     "reachable, vary reasoning effort and note in the verdict that diversity was reduced.\n\n" +
     "`setup-pstack` lists the models from the `model` enum of the `task` tool and writes only IDs it saw there. " +
-    "After it writes the sheet, it runs its `check-sheet.mjs` script, which applies the hook's checks.\n\n" +
+    "After it writes the sheet, it runs its `check-sheet.sh` script, which applies the hook's checks.\n\n" +
     "Run `setup-pstack`, and the parent session that orchestrates a panel, on a model at least as strong as " +
     "gpt-5.4-mini or a Sonnet-class Claude model. On a Haiku-class model, setup picked models the user never " +
     "chose in about half of the smoke runs."
@@ -72,19 +72,18 @@ export default {
   envOptOut: "if-forwarded",
   mapping: "copilot-tools.md",
   modelNames: copilotModelNamesSection,
-  // Copilot runs each hook's `powershell` field on Windows: the same node
-  // command, with the plugin root from PowerShell's environment.
   windowsHook: { form: "powershell", file: "hooks/copilot-hooks.json" },
   sheetReaders: [
-    { file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES, windowsCases: WINDOWS_SHEET_CASES },
+    { file: SESSION_START_SH, through: [READ_SHEET_SH, SHEET_AWK, `${PLUGIN}/hooks/copilot-context.awk`], cases: "tests/session-hook.test.mjs" },
+    { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
     {
-      file: `${PLUGIN}/hooks/pre-tool-use.mjs`,
-      through: [SHEET_MJS],
+      file: `${PLUGIN}/hooks/pre-tool-use.sh`,
+      through: [READ_SHEET_SH, SHEET_AWK, `${PLUGIN}/hooks/pre-tool-use.awk`],
       exempt: "reads the sheet's role values to check a task call's model and never the session hook line; tests/pre-tool-use.test.mjs covers it",
     },
     {
-      file: `${SKILLS}/setup-pstack/scripts/check-sheet.mjs`,
-      through: [SHEET_MJS],
+      file: `${SKILLS}/setup-pstack/scripts/check-sheet.sh`,
+      through: [READ_SHEET_SH, SHEET_AWK, `${SKILLS}/setup-pstack/scripts/check-sheet.awk`],
       exempt: "reports a sheet's faults for setup-pstack and never decides injection; tests/check-sheet.test.mjs covers it",
     },
   ],
