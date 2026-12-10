@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.186 - Run the hooks and shipped scripts on sh, awk, and PowerShell again, as upstream does
+
+The session hooks, Copilot's PreToolUse hook, and the shipped setup-pstack and show-me-your-work scripts run on sh, awk, and PowerShell again, as upstream ships them. Release 0.9.149 had ported them to Node, so every upstream sync since then conflicted on the scripts and had to carry upstream's changes into the Node files by hand. The plugin now ships upstream's `session-start.sh`, `session-start.ps1`, `pre-tool-use.sh`, their awk programs, `check-sheet.sh`, `read-sheet.sh`, `sheet.awk`, and `log.sh` byte for byte, and each runtime's hooks file runs them as upstream's does. A machine that blocks files named `*.sh`, or a Windows machine that forbids PowerShell, no longer gets the routing hook. A machine that blocks `*.sh` also loses Copilot's tool checks and the setup-pstack sheet check. The Claude Code SessionStart hook keeps its `"powershell": "exit 0"` for VS Code's Local agent on Windows.
+
 ## 0.9.185 - Merge upstream 0.9.184
 
 This release merges [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) from `0f3d74b` (0.9.174) to `83e5ca3` (0.9.184), 84 commits. Upstream and this fork both released 0.9.175 to 0.9.181 for different changes, so those numbers name different releases in the two changelogs, and this fork goes to 0.9.185 so its next number is free in both. This entry lists upstream's changes by pull request.
