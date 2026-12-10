@@ -214,7 +214,7 @@ export class T3Child {
     this.threadId = launch.threadId;
     const thinking = launch.threadId === undefined && launch.thinking && (await this.takesThinking(launch.model, launch.thinking)) ? { options: { thinking: launch.thinking } } : {};
     const target = { ...(launch.model && { model: launch.model }), ...thinking };
-    const { threadId, taskId, runId } = await launchRun(this.mcp, launch, prompt, target);
+    const { threadId, taskId, runId } = await launchRun(this.mcp, launch, prompt, { target });
     this.threadId = threadId;
     this.taskId = taskId;
     this.runId = runId;
@@ -260,38 +260,42 @@ export class T3Child {
   }
 }
 
-async function launchRun(mcp: T3Mcp, { requestId, title, threadId, onWorktree }: T3Request, message: string, target?: object): Promise<T3Task & { runId?: string }> {
+async function launchRun(mcp: T3Mcp, { requestId, title, threadId, onWorktree }: T3Request, message: string, { target, signal }: { target?: object; signal?: AbortSignal }): Promise<T3Task & { runId?: string }> {
   if (threadId === undefined) {
     const isolation = onWorktree ? { isolation: "worktree" } : {};
-    const task = await mcp.call(delegated, "delegate_task", { task: message, title, target, mode: "async", ...isolation, clientRequestId: requestId });
+    const task = await mcp.call(delegated, "delegate_task", { task: message, title, target, mode: "async", ...isolation, clientRequestId: requestId }, signal);
     return { threadId: task.childThreadId, taskId: task.taskId, runId: task.childRunId ?? undefined };
   }
-  const { taskId, runId } = await mcp.call(sent, "t3_thread_send", { threadId, message, mode: "auto", clientRequestId: requestId });
+  const { taskId, runId } = await mcp.call(sent, "t3_thread_send", { threadId, message, mode: "auto", clientRequestId: requestId }, signal);
   if (!taskId) throw new Error(`T3 Code took the message in thread ${threadId} without starting a task.`);
   return { threadId, taskId, runId };
 }
 
-export async function cancelOrphan(orphan: T3Task | T3Request): Promise<Reaped> {
+// No stop bounds a restored session's reap, so each call gives up after the ten grace periods of silence that a steer gets, and so does the wait for the thread to settle, however many calls it makes.
+export async function cancelOrphan(orphan: T3Task | T3Request, graceMs: number): Promise<Reaped> {
   const session = t3Session();
   if (!session) return "orphan";
   const mcp = new T3Mcp(session);
+  const silenceMs = 10 * graceMs;
+  const deadline = () => AbortSignal.timeout(silenceMs);
   let task: T3Task;
   try {
     // T3 Code answers a request id it has seen with that launch's task, so a launch whose answer never came is found by sending it again.
-    task = "taskId" in orphan ? orphan : await launchRun(mcp, orphan, LOST_LAUNCH);
+    task = "taskId" in orphan ? orphan : await launchRun(mcp, orphan, LOST_LAUNCH, { signal: deadline() });
   } catch (e) {
     // A first launch has no thread yet. Read as stopped, its next message would start a second thread beside one that pstack cannot name, so the launch is sent again at the next look.
     if (orphan.threadId === undefined) return "orphan";
+    const error = (e as Error).name === "TimeoutError" ? `T3 Code had not answered the repeated send after ${silenceMs / 1000} s and may still put it in the agent's thread, where pstack would not cancel the task it starts.` : (e as Error).message;
     // A resume's thread is known and its next message goes there, so the agent is not held for a send that may never pass.
-    return { gaveUp: `The Pi session that resumed this agent ended before T3 Code answered, and pstack could not find the resume's task to cancel it, so thread ${orphan.threadId} may still be running: ${(e as Error).message}` };
+    return { gaveUp: `The Pi session that resumed this agent ended before T3 Code answered, and pstack could not find the resume's task to cancel it, so thread ${orphan.threadId} may still be running: ${error}` };
   }
   try {
-    await mcp.call(Type.Unknown(), "task_cancel", { taskId: task.taskId, reason: "its Pi session ended" });
-    await settled(mcp, task.threadId);
+    await mcp.call(Type.Unknown(), "task_cancel", { taskId: task.taskId, reason: "its Pi session ended" }, deadline());
+    await settled(mcp, task.threadId, undefined, deadline());
     return "gone";
   } catch {
     // A task that has already ended needs no cancel, and T3 Code may refuse one for good.
-    const ended = await mcp.call(taskResult, "task_status", { taskId: task.taskId }).then(({ status }) => ENDED.has(status), () => false);
+    const ended = await mcp.call(taskResult, "task_status", { taskId: task.taskId }, deadline()).then(({ status }) => ENDED.has(status), () => false);
     return ended ? "gone" : "orphan";
   }
 }
@@ -301,9 +305,9 @@ type T3Record = { parentPid: number; t3TaskId?: string; t3RequestId?: string; ag
 export const t3Host = {
   fate: ({ t3TaskId, t3RequestId, parentPid }: T3Record): Fate =>
     t3TaskId === undefined && t3RequestId === undefined ? "gone" : parentPid !== process.pid && alive(parentPid) ? "kept" : "orphan",
-  reap: async ({ t3TaskId, t3RequestId, agent }: T3Record): Promise<Reaped> => {
+  reap: async ({ t3TaskId, t3RequestId, agent }: T3Record, graceMs: number): Promise<Reaped> => {
     const orphan = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : t3RequestId && { requestId: t3RequestId, title: agent.description, threadId: agent.t3ThreadId };
-    return orphan ? cancelOrphan(orphan) : "orphan";
+    return orphan ? cancelOrphan(orphan, graceMs) : "orphan";
   },
   notEnded: ({ t3TaskId, t3RequestId }: T3Record): string => `T3 Code task ${t3TaskId ?? `of launch request ${t3RequestId}`} has not been cancelled`,
 };
@@ -323,8 +327,9 @@ class T3Mcp {
   constructor(private readonly session: T3Session) {}
 
   async call<T extends TSchema>(schema: T, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Static<T>> {
-    this.ready ??= this.request("initialize", { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "pstack", version: "1" } }).then(() =>
-      this.post({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
+    // The handshake goes out with the first call and ends with that call's signal, and every later call then fails as it did.
+    this.ready ??= this.request("initialize", { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "pstack", version: "1" } }, signal).then(() =>
+      this.post({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }, signal),
     );
     await this.ready;
     const result = await this.request("tools/call", { name, arguments: args }, signal);
