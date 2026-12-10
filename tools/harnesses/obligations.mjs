@@ -27,27 +27,7 @@ const sessionStartHooks = (source) => (Array.isArray(source.hooks) ? source.hook
 // it holds none of those either.
 const POWERSHELL_POLYGLOT = /^set \w+ "\\" ; (?:[^"\\`$&|<>^%]|\$(?![({]))+ ; exit \$LASTEXITCODE # \\"" ; (?:[^"#&|<>^%]|"[^"]*")+ # >NUL 2>NUL & \S/;
 
-// Every SessionStart command in a hook source the fork ships, whatever its
-// shape: Claude Code's hooks file, Muse's argv list, Antigravity's root
-// hooks.json, or Vibe's hooks.toml.
-function sessionStartCommands(source) {
-  if (Array.isArray(source.hooks)) return sessionStartHooks(source).map((hook) => hook.command);
-  if (Array.isArray(source.capabilities?.hooks)) return source.capabilities.hooks.filter((hook) => hook.event === "SessionStart").map((hook) => hook.command);
-  if (source.hooks?.SessionStart) return source.hooks.SessionStart.flatMap((group) => group.hooks ?? []).filter((hook) => hook.type === "command").map((hook) => hook.command);
-  return Object.values(source).flatMap((group) => group?.SessionStart ?? []).map((hook) => hook.command);
-}
-
-const startsNode = (command) => (Array.isArray(command) ? command[0] === "node" : /^node /.test(command ?? ""));
-
 export const WINDOWS_HOOK_FORMS = {
-  // The fork's form: every SessionStart command starts node, which runs the
-  // hook alike under sh, Git Bash, PowerShell, and cmd.exe, or as an argv with
-  // no shell, so Windows runs no command of its own.
-  node: (text, { file }) => {
-    const commands = sessionStartCommands(parseHookSource(file, text));
-    if (!commands.length) return ["has no SessionStart command"];
-    return commands.filter((command) => !startsNode(command)).map((command) => `has a SessionStart command that does not start node: ${[command].flat().join(" ")}`);
-  },
   commandWindows: onEveryCommand("commandWindows"),
   powershell: onEveryCommand("powershell"),
   "powershell-argv": (text) => {
@@ -68,7 +48,10 @@ export const WINDOWS_HOOK_FORMS = {
   },
   module: (_, { file }) => (/\.(?:[cm]?js|ts)$/.test(file) ? [] : ["is not a JavaScript or TypeScript module"]),
   none: () => [],
-  unknown: (text) => (/commandWindows|powershell|2>NUL/i.test(text) ? ["carries a Windows form, so its Windows hook is no longer unknown"] : []),
+  // The fork's `"powershell": "exit 0"` on Claude Code's SessionStart hook only
+  // silences VS Code's Local agent on Windows, so it is no Windows form.
+  unknown: (text) =>
+    /commandWindows|powershell|2>NUL/i.test(text.replaceAll('"powershell": "exit 0"', "")) ? ["carries a Windows form, so its Windows hook is no longer unknown"] : [],
 };
 
 const WINDOWS_STARTS = {

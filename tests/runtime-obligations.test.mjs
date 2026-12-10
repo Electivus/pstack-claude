@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAUDE_CODE, declaredUnknowns, OBLIGED, obligationFaults, registryFaults, RUNTIMES, runtimeById, SESSION_HOOK_OFF_FORMS, WAKE_UP_ANSWERS, WINDOWS_HOOK_FORMS, windowsSessionStart } from "../tools/runtimes.mjs";
+import { CLAUDE_CODE, declaredUnknowns, OBLIGED, obligationFaults, registryFaults, RUNTIMES, runtimeById, SESSION_HOOK_OFF_FORMS, WAKE_UP_ANSWERS, WINDOWS_HOOK_FORMS } from "../tools/runtimes.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PLUGIN = "plugins/pstack";
@@ -82,9 +82,11 @@ describe("declared obligations", () => {
 
   test("the unknowns are the ones listed here", () => {
     expect(declaredUnknowns().map((line) => line.split(": ").slice(0, 2).join(": "))).toEqual([
+      "Claude Code: windowsHook",
       "VS Code Local agent: reflect",
       "Muse: reflect",
       "Muse: wakeUp",
+      "MiniMax Code: windowsHook",
       "Antigravity: reflect",
       "Antigravity: wakeUp",
       "Kimi Code CLI: reflect",
@@ -107,27 +109,32 @@ describe("a declared Windows hook form the hook source lacks", () => {
   const vibeHooks = `${PLUGIN}/vibe/ai.mistral.vibe/hooks.toml`;
   const claudeHooks = `${PLUGIN}/hooks/hooks.json`;
   const withoutField = (field) => (text) => JSON.stringify(JSON.parse(text), (key, value) => (key === field ? undefined : value));
-  // The fork's hook files start every SessionStart command with node; these
-  // edits make one start sh instead, as upstream's did.
-  const viaSh = (text) => text.replaceAll(/node ((?:\\")?\.?\/?[^ ]*hooks\/session-start)\.mjs/g, "sh $1.sh");
 
   test.each([
-    ["Claude Code", "node", edited(claudeHooks, viaSh), /^Claude Code: windowsHook declares "node", but .*hooks\/hooks\.json has a SessionStart command that does not start node: sh /],
-    ["MiniMax Code", "node", edited(claudeHooks, viaSh), /^MiniMax Code: windowsHook declares "node", but .*hooks\/hooks\.json has a SessionStart command that does not start node: sh /],
-    ["Codex", "node", edited(codexHooks, viaSh), /^Codex: windowsHook declares "node", but .*codex-hooks\.json has a SessionStart command that does not start node: sh /],
+    ["Codex", "commandWindows", edited(codexHooks, withoutField("commandWindows")), /^Codex: windowsHook declares "commandWindows", but .*codex-hooks\.json has no commandWindows for: /],
+    ["GitHub Copilot", "powershell", edited(copilotHooks, withoutField("powershell")), /^GitHub Copilot: windowsHook declares "powershell", but .*copilot-hooks\.json has no powershell for: /],
     [
       "Muse",
-      "node",
+      "powershell-argv",
       edited(museManifest, (text) => {
         const manifest = JSON.parse(text);
-        manifest.capabilities.hooks[0].command = ["sh", "hooks/session-start.sh", "muse"];
+        manifest.capabilities.hooks = manifest.capabilities.hooks.filter((hook) => !/^powershell/i.test(hook.command[0]));
         return JSON.stringify(manifest);
       }),
-      /^Muse: windowsHook declares "node", but .*plugin\.json has a SessionStart command that does not start node: sh hooks\/session-start\.sh muse$/,
+      /^Muse: windowsHook declares "powershell-argv", but .*plugin\.json has no hook whose argv starts powershell\.exe$/,
     ],
-    ["Antigravity", "node", edited(agyHooks, viaSh), /^Antigravity: windowsHook declares "node", but .*hooks\.json has a SessionStart command that does not start node: sh /],
-    ["Vibe", "node", edited(vibeHooks, viaSh), /^Vibe: windowsHook declares "node", but .*hooks\.toml has a SessionStart command that does not start node: sh /],
-    ["GitHub Copilot", "powershell", edited(copilotHooks, withoutField("powershell")), /^GitHub Copilot: windowsHook declares "powershell", but .*copilot-hooks\.json has no powershell for: /],
+    [
+      "Antigravity",
+      "polyglot",
+      edited(agyHooks, (text) => text.replace(/ # 2>NUL \|\| [^"]*/, "")),
+      /^Antigravity: windowsHook declares "polyglot", but .*hooks\.json has no cmd\.exe half after "# 2>NUL \|\|" in: /,
+    ],
+    [
+      "Vibe",
+      "powershell-polyglot",
+      edited(vibeHooks, (text) => text.replace(/^command = .*$/m, () => `command = 'sh "$PLUGIN_ROOT/hooks/session-start.sh" vibe'`)),
+      /^Vibe: windowsHook declares "powershell-polyglot", but .*hooks\.toml has no PowerShell half free of sh expansions and cmd\.exe operators that exits before the sh half, then a cmd\.exe half after "# >NUL 2>NUL &", in: sh /,
+    ],
   ])("%s declares %s and fails when its hooks file drops it", (name, form, over, fault) => {
     expect(row(name).windowsHook.form).toBe(form);
     const faults = faultsOf(name, {}, over);
@@ -135,25 +142,53 @@ describe("a declared Windows hook form the hook source lacks", () => {
     for (const line of faults) expect(line).toMatch(fault);
   });
 
-  test("the node form fails a hook source with no SessionStart command", () => {
+  // sh reads Vibe's PowerShell half inside double quotes, where it still
+  // expands `$(`, backticks, and `${`.
+  test.each(["$(whoami)", "`whoami`", "${HOME}"])("Vibe fails a PowerShell half holding %s", (text) => {
+    const over = edited(vibeHooks, (source) => source.replace("session-start.ps1 vibe", () => `session-start.ps1 vibe ${text}`));
+    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .*that exits before the sh half, .* in: set pstack /)]);
+  });
+
+  // cmd.exe reads Vibe's PowerShell half outside any quote, where it acts on
+  // these characters before its own half runs.
+  test.each(["&", "|", "<", ">", "^", "%"])("Vibe fails a PowerShell half holding %s", (text) => {
+    const over = edited(vibeHooks, (source) => source.replace("session-start.ps1 vibe ;", () => `session-start.ps1 vibe ${text} ;`));
+    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .* in: set pstack /)]);
+  });
+
+  // The command before #648 had no cmd.exe half, and an unpaired quote in the
+  // sh half would leave cmd.exe inside a string at the `&`.
+  test.each([
+    ["no cmd.exe half", (source) => source.replace(/ # >NUL 2>NUL & [^']*/, "")],
+    ["an sh half with an unpaired quote", (source) => source.replace("vibe # >NUL", () => 'vibe" # >NUL')],
+  ])("Vibe fails a command with %s", (_, edit) => {
+    const over = edited(vibeHooks, edit);
+    expect(over[vibeHooks]).not.toBe(readFileSync(join(root, vibeHooks), "utf8"));
+    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .* in: set pstack /)]);
+  });
+
+  // The form check passes an argv that starts powershell.exe; the command
+  // reader the Windows hook tests share is what fails an empty word in it.
+  test("fails a SessionStart command with an empty word, which the form check alone passes", () => {
     const over = edited(museManifest, (text) => {
       const manifest = JSON.parse(text);
-      manifest.capabilities.hooks = [];
+      const hook = manifest.capabilities.hooks.find((each) => /^powershell/i.test(each.command[0]));
+      hook.command = [hook.command[0], ""];
       return JSON.stringify(manifest);
     });
-    expect(faultsOf("Muse", {}, over)).toContain(`Muse: windowsHook declares "node", but ${museManifest} has no SessionStart command`);
+    expect(faultsOf("Muse", {}, over)).toEqual([`Muse: windowsHook declares "powershell-argv", but ${museManifest} has no SessionStart command for the "powershell-argv" form`]);
   });
 
   test("every form that reads a hooks file has a case above, or is covered below", () => {
-    expect(Object.keys(WINDOWS_HOOK_FORMS).sort()).toEqual(["commandWindows", "module", "node", "none", "polyglot", "powershell", "powershell-argv", "powershell-polyglot", "unknown"]);
+    expect(Object.keys(WINDOWS_HOOK_FORMS).sort()).toEqual(["commandWindows", "module", "none", "polyglot", "powershell", "powershell-argv", "powershell-polyglot", "unknown"]);
   });
 
   test.each([
     ["a form that is not one of the known forms", "Codex", { form: "bash" }, {}, /^Codex: windowsHook must declare a form, one of /],
     ["a form the row's hooks file was never given", "Vibe", { form: "commandWindows", file: "hooks/hooks.json" }, {}, /^Vibe: windowsHook declares "commandWindows", but .*hooks\.json has no commandWindows for: /],
     ["a hook source that does not exist", "Pi", { form: "module", file: "pi/gone.ts" }, {}, /^Pi: windowsHook names .*pi\/gone\.ts, which does not exist$/],
-    ["a module form on a file that is not JavaScript or TypeScript", "Pi", { form: "module", file: "hooks/hooks.json" }, {}, /is not a JavaScript or TypeScript module$/],
-    ["a hooks file other than the one the row's manifest names", "Codex", { form: "node", file: "hooks/hooks.json" }, {}, /^Codex: windowsHook names hooks\/hooks\.json, not a hook source of Codex \(hooks\/codex-hooks\.json\)$/],
+    ["a module form on a file that is not JavaScript or TypeScript", "Pi", { form: "module", file: "hooks/session-start.sh" }, {}, /is not a JavaScript or TypeScript module$/],
+    ["a hooks file other than the one the row's manifest names", "Codex", { form: "unknown", file: "hooks/hooks.json", why: "x" }, {}, /^Codex: windowsHook names hooks\/hooks\.json, not a hook source of Codex \(hooks\/codex-hooks\.json\)$/],
     ["a module the runtime does not load", "Muse", { form: "module", file: "pi/index.ts" }, {}, /^Muse: windowsHook names pi\/index\.ts, not a hook source of Muse \(\.muse-plugin\/plugin\.json\)$/],
     ["a module another runtime loads", "OMP", { form: "module", file: "opencode/index.js" }, {}, /^OMP: windowsHook names opencode\/index\.js, not a hook source of OMP \(omp\/index\.mjs\)$/],
     ["no hook, where the manifest carries one", "Muse", { form: "none", why: "x" }, {}, /^Muse: windowsHook declares "none", but Muse loads a hook from \.muse-plugin\/plugin\.json$/],
@@ -183,94 +218,34 @@ describe("a declared Windows hook form the hook source lacks", () => {
     expect(faultsOf("OMP", { hookSources: undefined })).toEqual(["OMP: hookSources must list the files OMP loads a hook from, or [] for none"]);
   });
 
-  // An unknown stays honest: a hooks file with a Windows form has to be
-  // declared. The Claude Code hooks file carries a powershell field, for VS
-  // Code's Local agent.
-  test("fails an unknown whose hooks file carries a Windows form", () => {
-    expect(readFileSync(join(root, claudeHooks), "utf8")).toContain('"powershell"');
+  // An unknown stays honest: once the hooks file gains a Windows form, the
+  // row has to declare it.
+  test("fails an unknown whose hooks file has since gained a Windows form", () => {
+    const over = edited(claudeHooks, (text) => text.replace('"command":', '"commandWindows": "powershell -File x.ps1", "command":'));
+    expect(over[claudeHooks]).toContain("commandWindows");
     for (const name of ["Claude Code", "MiniMax Code"]) {
-      expect(faultsOf(name, { windowsHook: { form: "unknown", file: "hooks/hooks.json", why: "x" } })).toEqual([
+      expect(faultsOf(name, {}, over)).toEqual([
         `${name}: windowsHook declares "unknown", but ${claudeHooks} carries a Windows form, so its Windows hook is no longer unknown`,
       ]);
     }
   });
 });
 
-// Upstream's hooks start a shell script, and Windows runs a command of its
-// own. The fork ships none of those, but keeps their forms so a sync merges
-// cleanly; each check runs here against upstream's hook text.
-describe("the upstream Windows hook forms", () => {
-  const form = (name, text, file) => WINDOWS_HOOK_FORMS[name](text, { form: name, file });
-  const json = (value) => JSON.stringify(value);
-  const agyCommand = "./hooks/session-start.sh agy # 2>NUL || git --git-dir=.git -c alias.pstack-session-start=!sh pstack-session-start ./hooks/session-start.sh agy";
-  const vibeCommand =
-    'set pstack "\\" ; ./hooks/session-start.ps1 vibe ; if (!$?) { exit 1 } ; exit $LASTEXITCODE # \\"" ; sh "$PLUGIN_ROOT/hooks/session-start.sh" vibe # >NUL 2>NUL & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File hooks\\session-start.ps1 vibe || exit 1';
-  const vibeToml = (command) => `[[hooks]]\nname = "pstack-routing"\ntype = "session_start"\ncommand = ${JSON.stringify(command)}\n`;
-
-  test("commandWindows needs the field on every command hook", () => {
-    const hook = { type: "command", command: '"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" codex' };
-    expect(form("commandWindows", json({ hooks: { SessionStart: [{ hooks: [{ ...hook, commandWindows: "powershell.exe -File x.ps1 codex" }] }] } }))).toEqual([]);
-    expect(form("commandWindows", json({ hooks: { SessionStart: [{ hooks: [hook] }] } }))).toEqual([`has no commandWindows for: ${hook.command}`]);
-  });
-
-  test("powershell-argv needs a hook whose argv starts powershell.exe", () => {
-    const sh = { id: "session-start", event: "SessionStart", command: ["sh", "hooks/session-start.sh", "muse"] };
-    const ps = { id: "session-start-windows", event: "SessionStart", command: ["powershell.exe", "-File", "hooks/session-start.ps1", "muse"] };
-    expect(form("powershell-argv", json({ capabilities: { hooks: [sh, ps] } }))).toEqual([]);
-    expect(form("powershell-argv", json({ capabilities: { hooks: [sh] } }))).toEqual(["has no hook whose argv starts powershell.exe"]);
-  });
-
-  test("polyglot needs a cmd.exe half", () => {
-    const hooks = (command) => json({ "pstack-routing": { SessionStart: [{ type: "command", command }] } });
-    expect(form("polyglot", hooks(agyCommand))).toEqual([]);
-    expect(form("polyglot", hooks(agyCommand.replace(/ # 2>NUL \|\| .*/, "")))).toEqual([expect.stringMatching(/^has no cmd\.exe half after "# 2>NUL \|\|" in: /)]);
-  });
-
-  test("powershell-polyglot passes upstream's Vibe command", () => {
-    expect(form("powershell-polyglot", vibeToml(vibeCommand))).toEqual([]);
-  });
-
-  // sh reads the PowerShell half inside double quotes, where it still expands
-  // `$(`, backticks, and `${`. cmd.exe reads it outside any quote, where it
-  // acts on & | < > ^ %. The command before upstream's #648 had no cmd.exe
-  // half, and an unpaired quote in the sh half would leave cmd.exe inside a
-  // string at the `&`.
-  test.each([
-    ...["$(whoami)", "`whoami`", "${HOME}"].map((text) => [`a PowerShell half holding ${text}`, (command) => command.replace("session-start.ps1 vibe", () => `session-start.ps1 vibe ${text}`)]),
-    ...["&", "|", "<", ">", "^", "%"].map((text) => [`a PowerShell half holding ${text}`, (command) => command.replace("session-start.ps1 vibe ;", () => `session-start.ps1 vibe ${text} ;`)]),
-    ["no cmd.exe half", (command) => command.replace(/ # >NUL 2>NUL & .*/, "")],
-    ["an sh half with an unpaired quote", (command) => command.replace("vibe # >NUL", () => 'vibe" # >NUL')],
-  ])("powershell-polyglot fails %s", (_, edit) => {
-    const command = edit(vibeCommand);
-    expect(command).not.toBe(vibeCommand);
-    expect(form("powershell-polyglot", vibeToml(command))).toEqual([expect.stringMatching(/^has no PowerShell half .* in: set pstack /)]);
-  });
-
-  // The form check passes an argv that starts powershell.exe; the command
-  // reader the Windows hook tests share is what fails an empty word in it.
-  test("windowsSessionStart fails a powershell-argv command with an empty word, which the form check alone passes", () => {
-    const manifest = json({ capabilities: { hooks: [{ id: "session-start-windows", event: "SessionStart", command: ["powershell.exe", ""] }] } });
-    expect(form("powershell-argv", manifest)).toEqual([]);
-    const subject = { name: "Muse", windowsHook: { form: "powershell-argv", file: ".muse-plugin/plugin.json" } };
-    expect(() => windowsSessionStart(subject, () => manifest)).toThrow('has no SessionStart command for the "powershell-argv" form');
-  });
-});
-
 describe("a declared sheet reader or reflect folder the tree does not carry", () => {
-  const sh = `${PLUGIN}/hooks/session-start.mjs`;
-  const helper = `${PLUGIN}/skills/setup-pstack/scripts/sheet.mjs`;
+  const sh = `${PLUGIN}/hooks/session-start.sh`;
+  const helper = `${PLUGIN}/skills/setup-pstack/scripts/read-sheet.sh`;
   const cases = "tests/session-hook.test.mjs";
 
   test.each([
     ["an empty reader list", [], /sheetReaders must list each file that reads pstack-models\.md, or give \{ none: <why> \}$/],
     ["no readers, without the reason", { none: " " }, /sheetReaders must list each file/],
-    ["a reader file that does not exist", [{ file: `${PLUGIN}/hooks/gone.mjs`, cases }], /sheetReaders reader .*gone\.mjs does not exist$/],
+    ["a reader file that does not exist", [{ file: `${PLUGIN}/hooks/gone.sh`, cases }], /sheetReaders reader .*gone\.sh does not exist$/],
     ["a reader with neither cases nor an exemption", [{ file: sh }], /needs either cases, the test file that runs sheetCases against it, or an exempt reason$/],
     ["a reader with both cases and an exemption", [{ file: sh, cases, exempt: "x" }], /needs either cases, the test file that runs sheetCases against it, or an exempt reason$/],
     ["an exemption with no reason", [{ file: sh, exempt: " " }], /has an empty exempt reason$/],
     ["a cases file that does not exist", [{ file: sh, cases: "tests/gone.test.mjs" }], /names tests\/gone\.test\.mjs, which does not exist$/],
-    ["a helper the reader never names", [{ file: sh, through: [`${PLUGIN}/hooks/pre-tool-use.mjs`], cases }], /never names pre-tool-use\.mjs$/],
-    ["a helper that does not exist", [{ file: sh, through: [`${PLUGIN}/hooks/gone.mjs`], cases }], /reads through .*gone\.mjs, which does not exist$/],
+    ["a helper the reader never names", [{ file: sh, through: [`${PLUGIN}/hooks/pre-tool-use.awk`], cases }], /never names pre-tool-use\.awk$/],
+    ["a helper that does not exist", [{ file: sh, through: [`${PLUGIN}/hooks/gone.awk`], cases }], /reads through .*gone\.awk, which does not exist$/],
   ])("fails %s", (_, sheetReaders, fault) => {
     const faults = faultsOf("Codex", { sheetReaders });
     expect(faults.filter((line) => fault.test(line))).toHaveLength(1);
@@ -278,7 +253,7 @@ describe("a declared sheet reader or reflect folder the tree does not carry", ()
   });
 
   test("the declared helper is one the reader names", () => {
-    expect(readFileSync(join(root, sh), "utf8")).toContain("sheet.mjs");
+    expect(readFileSync(join(root, sh), "utf8")).toContain("read-sheet.sh");
     expect(existsSync(join(root, helper))).toBe(true);
   });
 
@@ -321,15 +296,15 @@ describe("a declared session hook off form the tree does not carry", () => {
     ["a form that is not one of the known forms", "OMP", { form: "quiet", cases }, /^OMP: sessionHookOff must declare a form, one of keeps-roles, silent, drops-mandate, none$/],
     ["no hook, without the reason", "Kimi Code CLI", { form: "none" }, /^Kimi Code CLI: sessionHookOff form "none" needs a why$/],
     ["no hook, yet cases", "Kimi Code CLI", { form: "none", why: "x", cases }, /^Kimi Code CLI: sessionHookOff form "none" names no cases, since there is no hook to run$/],
-    ["no hook, where the runtime has one", "Codex", { form: "none", why: "x" }, /^Codex: sessionHookOff declares "none", but windowsHook declares a "node" hook$/],
+    ["no hook, where the runtime has one", "Codex", { form: "none", why: "x" }, /^Codex: sessionHookOff declares "none", but windowsHook declares a "commandWindows" hook$/],
     ["a hook, where the runtime has none", "Grok Build", { form: "silent", cases }, /^Grok Build: sessionHookOff declares "silent", but windowsHook declares no hook$/],
     ["a form without cases", "OMP", { form: "drops-mandate" }, /^OMP: sessionHookOff form "drops-mandate" needs cases, the test file whose sessionHookOffCases call proves it$/],
-    ["a Windows command without Windows cases", "GitHub Copilot", { form: "keeps-roles", cases }, /^GitHub Copilot: sessionHookOff needs windowsCases, since Windows runs its "powershell" hook another way$/],
-    ["Windows cases where Windows runs no command of its own", "MiniMax Code", { form: "silent", cases, windowsCases }, /^MiniMax Code: sessionHookOff names windowsCases, but windowsHook "node" gives Windows no command of its own$/],
+    ["a Windows command without Windows cases", "Vibe", { form: "silent", cases }, /^Vibe: sessionHookOff needs windowsCases, since Windows runs its "powershell-polyglot" hook another way$/],
+    ["Windows cases where Windows runs no command of its own", "MiniMax Code", { form: "silent", cases, windowsCases }, /^MiniMax Code: sessionHookOff names windowsCases, but windowsHook "unknown" gives Windows no command of its own$/],
     ["a cases file that does not exist", "Pi", { form: "keeps-roles", cases: "tests/gone.test.mjs" }, /^Pi: sessionHookOff names tests\/gone\.test\.mjs, which does not exist$/],
     ["an empty cases path", "OMP", { form: "drops-mandate", cases: "" }, /^OMP: sessionHookOff form "drops-mandate" needs cases, the test file whose sessionHookOffCases call proves it$/],
-    ["Windows cases set to null", "GitHub Copilot", { form: "keeps-roles", cases, windowsCases: null }, /^GitHub Copilot: sessionHookOff needs windowsCases, since Windows runs its "powershell" hook another way$/],
-    ["one file as both cases and Windows cases", "GitHub Copilot", { form: "keeps-roles", cases, windowsCases: cases }, /^GitHub Copilot: sessionHookOff names one file as both cases and windowsCases, so one set of cases stands for two commands$/],
+    ["Windows cases set to null", "Vibe", { form: "silent", cases, windowsCases: null }, /^Vibe: sessionHookOff needs windowsCases, since Windows runs its "powershell-polyglot" hook another way$/],
+    ["one file as both cases and Windows cases", "Codex", { form: "silent", cases, windowsCases: cases }, /^Codex: sessionHookOff names one file as both cases and windowsCases, so one set of cases stands for two commands$/],
   ])("fails %s", (_, name, sessionHookOff, fault) => {
     expect(faultsOf(name, { sessionHookOff })).toEqual([expect.stringMatching(fault)]);
   });
@@ -444,8 +419,8 @@ describe("sheet reader enrolment", () => {
   test("the exempt readers are the ones listed here, each with its reason", () => {
     const exempt = declared.filter((reader) => reader.exempt !== undefined);
     expect(exempt.map((reader) => `${reader.runtime}: ${reader.file}`)).toEqual([
-      `GitHub Copilot: ${PLUGIN}/hooks/pre-tool-use.mjs`,
-      `GitHub Copilot: ${PLUGIN}/skills/setup-pstack/scripts/check-sheet.mjs`,
+      `GitHub Copilot: ${PLUGIN}/hooks/pre-tool-use.sh`,
+      `GitHub Copilot: ${PLUGIN}/skills/setup-pstack/scripts/check-sheet.sh`,
     ]);
     // An exemption points at the test file that covers the reader another way.
     for (const reader of exempt) {

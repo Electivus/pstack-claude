@@ -15,8 +15,7 @@
         "docs/",
         "plugin.json",
         "skills/make-bot-ui/",
-        "skills/poteto-mode/scripts/worktree-audit.sh",
-        "skills/show-me-your-work/scripts/log.sh"
+        "skills/poteto-mode/scripts/worktree-audit.sh"
       ]
     },
     "cursor-team-kit": {

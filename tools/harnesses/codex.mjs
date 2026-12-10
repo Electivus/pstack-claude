@@ -1,12 +1,12 @@
 import { PLUGIN, SKILLS } from "../plugin.mjs";
 import {
   OFF_CASES,
-  SESSION_START_MJS,
-  SHEET_CASES,
-  SHEET_MJS,
+  READ_SHEET_SH,
+  SESSION_START_PS1,
+  SESSION_START_SH,
   tierExamples,
   tierModelNamesSection,
-  WINDOWS_SHEET_CASES,
+  WINDOWS_OFF_CASES,
 } from "./shared.mjs";
 
 // Codex's per-skill metadata, planned for every principle leaf (#543).
@@ -51,10 +51,13 @@ export default {
   key: "codex",
   mapping: "codex-tools.md",
   modelNames: codexModelNamesSection,
-  windowsHook: { form: "node", file: "hooks/codex-hooks.json" },
-  sheetReaders: [{ file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES, windowsCases: WINDOWS_SHEET_CASES }],
+  windowsHook: { form: "commandWindows", file: "hooks/codex-hooks.json" },
+  sheetReaders: [
+    { file: SESSION_START_SH, through: [READ_SHEET_SH], cases: "tests/session-hook.test.mjs" },
+    { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
+  ],
   reflect: { folder: "`.agents/skills/<skill>/`", stated: "the repository's `.agents/skills/<skill>/` for a project copy" },
-  sessionHookOff: { form: "silent", cases: OFF_CASES },
+  sessionHookOff: { form: "silent", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [
     {
       when: "a scheduled task in the ChatGPT desktop app",

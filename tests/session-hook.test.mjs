@@ -31,7 +31,7 @@ const sessionStart = Object.fromEntries(
 
 const museMandate = readFileSync(join(pluginRoot, "hooks/session-start-muse.md"), "utf8");
 // The note as the hook prints it, line ending included: a Windows checkout
-// may give it CRLF, which the hook keeps.
+// may give it CRLF, which muse-context.awk keeps.
 const museSheetNote = readFileSync(join(pluginRoot, "hooks/session-start-muse-sheet.md"), "utf8");
 // Muse declares the hook inline in its native manifest and runs it with
 // MUSE_PLUGIN_ROOT set; its stdout is plain additional context. The argv is
@@ -41,7 +41,7 @@ const museCommand = MUSE_HOOKS.find((hook) => hook.id === "session-start").comma
 // The declared reader every runtime below runs, and the RUNTIMES row (or
 // Claude Code) each key's first word stands for. sheetCasesFor refuses a pair
 // that tools/runtimes.mjs does not declare with this file as its cases.
-const SESSION_START = "plugins/pstack/hooks/session-start.mjs";
+const SESSION_START_SH = "plugins/pstack/hooks/session-start.sh";
 const ROWS = {
   agy: "Antigravity",
   claude: "Claude Code",
@@ -148,7 +148,8 @@ const runtimes = {
     },
     parse: (out) => (out.startsWith(museMandate) ? museMandate : out),
   },
-  // Vibe runs its native plugin hook in the plugin root.
+  // Vibe's native plugin hook runs the script through sh, because Vibe's
+  // session staging does not keep the executable bit.
   vibe: {
     command: Bun.TOML.parse(readFileSync(join(pluginRoot, "vibe/ai.mistral.vibe/hooks.toml"), "utf8")).hooks[0].command,
     cwd: pluginRoot,
@@ -184,13 +185,13 @@ const runtimes = {
     injected: { hook_specific_output: { additional_context: mandate.trimEnd() } },
     parse: JSON.parse,
   },
-  // On Windows, VIBE_HOME may hold a drive-letter path. Here the same value is
-  // a relative name, which Vibe would resolve against its own directory, so
-  // the hook ignores it and the sheet stays in ~/.vibe.
+  // Under Git Bash on Windows, VIBE_HOME holds a drive-letter path. Here the
+  // same value is a relative name, so the hook runs in the test home and finds
+  // the sheet there.
   "vibe with a drive-letter VIBE_HOME": {
     command: Bun.TOML.parse(readFileSync(join(pluginRoot, "vibe/ai.mistral.vibe/hooks.toml"), "utf8")).hooks[0].command,
-    cwd: pluginRoot,
-    sheetDir: ".vibe",
+    cwd: (home) => home,
+    sheetDir: "C:\\vibe-home",
     env: () => ({ PLUGIN_ROOT: pluginRoot, VIBE_HOME: "C:\\vibe-home" }),
     injected: { hook_specific_output: { additional_context: mandate.trimEnd() } },
     parse: JSON.parse,
@@ -257,17 +258,17 @@ describe("SessionStart hook", () => {
 
   for (const arg of ["cursor", ""]) {
     test(`fails on runtime argument ${JSON.stringify(arg)}`, () => {
-      const r = runHook("claude", null, `node "\${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs" ${arg}`);
+      const r = runHook("claude", null, `"\${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" ${arg}`);
       expect(r.status).not.toBe(0);
       expect(r.out).toBe("");
-      expect(r.err.trimEnd().split("\n")).toEqual([`session-start.mjs: unknown runtime '${arg}' (expected agy, claude, codex, copilot, muse, or vibe)`]);
+      expect(r.err.trimEnd().split("\n")).toEqual([`session-start.sh: unknown runtime '${arg}' (expected agy, claude, codex, copilot, muse, or vibe)`]);
     });
   }
 
-  test("every row that names this file for session-start.mjs runs the sheet cases here", () => {
+  test("every row that names this file for session-start.sh runs the sheet cases here", () => {
     const run = [...new Set(Object.keys(runtimes).map((runtime) => ROWS[runtime.split(" ")[0]]))].sort();
     const declared = sheetReadersIn("tests/session-hook.test.mjs")
-      .filter((reader) => reader.file === SESSION_START)
+      .filter((reader) => reader.file === SESSION_START_SH)
       .map((reader) => reader.runtime);
     expect(run).toEqual(declared.sort());
   });
@@ -284,7 +285,7 @@ describe("SessionStart hook", () => {
         expect({ ...r, out: wrap(r.out) }).toEqual({ status: 0, out: expected(false), err: "" });
       });
 
-      for (const { name, sheet, off } of sheetCasesFor(ROWS[runtime.split(" ")[0]], SESSION_START, "tests/session-hook.test.mjs")) {
+      for (const { name, sheet, off } of sheetCasesFor(ROWS[runtime.split(" ")[0]], SESSION_START_SH, "tests/session-hook.test.mjs")) {
         test(`${off ? "leaves out the mandate" : "injects the mandate"} when the sheet has ${name}`, () => {
           const r = runHook(runtime, sheet);
           expect({ ...r, out: off && runtime !== "agy" ? r.out : wrap(r.out) }).toEqual({ status: 0, out: expected(off, sheet), err: "" });
@@ -389,8 +390,10 @@ function copilotContext(sheet) {
 describe("Copilot SessionStart context", () => {
   test("the Copilot manifest names its own hooks file", () => {
     expect(copilotManifest.hooks).toBe("hooks/copilot-hooks.json");
-    expect(sessionStart.copilot.hooks[0].command).toBe('node "${COPILOT_PLUGIN_ROOT}/hooks/session-start.mjs" copilot');
-    expect(sessionStart.copilot.hooks[0].powershell).toBe('node "$env:COPILOT_PLUGIN_ROOT/hooks/session-start.mjs" copilot');
+    expect(sessionStart.copilot.hooks[0].command).toBe('sh "${COPILOT_PLUGIN_ROOT}/hooks/session-start.sh" copilot');
+    expect(sessionStart.copilot.hooks[0].powershell).toBe(
+      'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:COPILOT_PLUGIN_ROOT/hooks/session-start.ps1" copilot',
+    );
   });
 
   test("a valid sheet adds every role line, in models.json order, and no setup note", () => {
@@ -459,7 +462,7 @@ describe("Copilot SessionStart context", () => {
     try {
       cpSync(join(pluginRoot, "hooks"), join(root, "hooks"), { recursive: true });
       cpSync(join(pluginRoot, "skills/setup-pstack/scripts"), join(root, "skills/setup-pstack/scripts"), { recursive: true });
-      chmodSync(join(root, "hooks/session-start.mjs"), 0o644);
+      chmodSync(join(root, "hooks/session-start.sh"), 0o644);
       const r = spawnSync("sh", ["-c", sessionStart.copilot.hooks[0].command], {
         env: { PATH: process.env.PATH, HOME: root, COPILOT_PLUGIN_ROOT: root },
         encoding: "utf8",
@@ -576,22 +579,20 @@ describe("Codex SessionStart without CLAUDE_PLUGIN_ROOT", () => {
       expect(run(expandRoot(shipped, root), { home, cwd: project })).toEqual({ status: 0, out: "mandate from pstack 0.9\n", err: "" });
     }));
 
-  test("reads the sheet through the plugin's own sheet module", () =>
+  test("reads the sheet through the plugin's own reader", () =>
     withCopy("pstack 0.9", ({ root, project, home }) => {
       mkdirSync(join(home, ".codex"), { recursive: true });
       writeFileSync(join(home, ".codex", "pstack-models.md"), "session hook: on\n");
-      // A module that turns the hook off proves the hook loaded the copy's module.
-      const sheet = join(root, "skills/setup-pstack/scripts/sheet.mjs");
-      writeFileSync(sheet, readFileSync(sheet, "utf8").replace(/export const sessionHookOff = .*/, "export const sessionHookOff = () => true;"));
+      // A reader that turns the hook off proves the hook ran the copy's reader.
+      writeFileSync(join(root, "skills/setup-pstack/scripts/read-sheet.sh"), "#!/bin/sh\necho 'session hook: off'\n");
       expect(run(expandRoot(shipped, root), { home, cwd: project })).toEqual({ status: 0, out: "", err: "" });
     }));
 
-  // The command names the script by path, and the script reads the files beside it.
-  test("the command's script path names the plugin, whatever CLAUDE_PLUGIN_ROOT holds", () =>
+  test("an explicit CLAUDE_PLUGIN_ROOT still names the plugin", () =>
     withCopy("pstack 0.9", ({ root, copy, project, home }) => {
       const other = copy("other pstack");
       const env = { CLAUDE_PLUGIN_ROOT: other };
-      expect(run(expandRoot(shipped, root), { home, cwd: project, env })).toEqual({ status: 0, out: "mandate from pstack 0.9\n", err: "" });
+      expect(run(expandRoot(shipped, root), { home, cwd: project, env })).toEqual({ status: 0, out: "mandate from other pstack\n", err: "" });
     }));
 
   test("an empty CLAUDE_PLUGIN_ROOT counts as unset", () =>
@@ -600,15 +601,16 @@ describe("Codex SessionStart without CLAUDE_PLUGIN_ROOT", () => {
       expect(run(expandRoot(shipped, root), { home, cwd: project, env })).toEqual({ status: 0, out: "mandate from pstack 0.9\n", err: "" });
     }));
 
+  // `cd` prints its target when CDPATH supplies it, which would join the plugin root to its own copy.
   test("finds the plugin from a relative script path, whatever CDPATH holds", () =>
     withCopy("pstack 0.9", ({ tmp, project, home }) => {
       const decoy = join(tmp, "decoy");
       mkdirSync(join(decoy, "pstack 0.9", "hooks"), { recursive: true });
       const cwd = join(tmp, "plugin cache");
-      for (const script of ["pstack 0.9/hooks/session-start.mjs", "./pstack 0.9/hooks/session-start.mjs"]) {
-        expect(run(`node "${script}" codex`, { home, cwd, env: { CDPATH: decoy } })).toEqual({ status: 0, out: "mandate from pstack 0.9\n", err: "" });
+      for (const script of ["pstack 0.9/hooks/session-start.sh", "./pstack 0.9/hooks/session-start.sh"]) {
+        expect(run(`sh "${script}" codex`, { home, cwd, env: { CDPATH: decoy } })).toEqual({ status: 0, out: "mandate from pstack 0.9\n", err: "" });
       }
-      expect(run(`cd '${join(cwd, "pstack 0.9", "hooks")}' && node session-start.mjs codex`, { home, cwd: project })).toEqual({
+      expect(run(`cd '${join(cwd, "pstack 0.9", "hooks")}' && sh session-start.sh codex`, { home, cwd: project })).toEqual({
         status: 0,
         out: "mandate from pstack 0.9\n",
         err: "",
@@ -647,6 +649,20 @@ describe("Vibe VIBE_HOME values that only Windows reads as folders", () => {
 });
 
 describe("Muse SessionStart context", () => {
+  test("injects nothing under a Windows sh, where the PowerShell hook owns Muse", () => {
+    const bin = mkdtempSync(join(tmpdir(), "pstack-hook-bin-"));
+    try {
+      writeFileSync(join(bin, "uname"), "#!/bin/sh\necho MINGW64_NT-10.0\n", { mode: 0o755 });
+      expect(runMuseHook(null, { PATH: `${bin}:${process.env.PATH}` })).toEqual({ status: 0, out: "", err: "" });
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  test("injects nothing when OS names Windows, for a Windows sh with no uname", () => {
+    expect(runMuseHook(null, { OS: "Windows_NT" })).toEqual({ status: 0, out: "", err: "" });
+  });
+
   test("injects the Muse mandate when no sheet exists", () => {
     expect(runMuseHook(null)).toEqual({ status: 0, out: museMandate, err: "" });
   });
@@ -809,6 +825,36 @@ describe("Antigravity SessionStart context", () => {
       expect(JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage).toContain(`\n\n${odd}\nbug-fix: flash_lite`);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+// awk expands escapes in a -v value, so a hooks directory passed that way
+// turns `\t` in the plugin root into a tab and the mandate files go unread.
+describe("a plugin root with a backslash", () => {
+  test("loads the same Copilot and Muse context as any other root", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "pstack-hook-"));
+    const root = join(tmp, "back\\tslash", "pstack");
+    try {
+      for (const dir of ["hooks", "skills/setup-pstack/scripts"]) cpSync(join(pluginRoot, dir), join(root, dir), { recursive: true });
+      const run = (runtime, rootVar, from) =>
+        spawnSync("sh", [join(from, "hooks/session-start.sh"), runtime], {
+          env: { PATH: process.env.PATH, HOME: tmp, [rootVar]: from },
+          encoding: "utf8",
+        });
+      for (const [runtime, rootVar] of [["copilot", "COPILOT_PLUGIN_ROOT"], ["muse", "MUSE_PLUGIN_ROOT"]]) {
+        const expected = run(runtime, rootVar, pluginRoot);
+        expect(expected.stdout).toContain("poteto-mode");
+        const got = run(runtime, rootVar, root);
+        expect({ runtime, status: got.status, out: got.stdout, err: got.stderr }).toEqual({
+          runtime,
+          status: 0,
+          out: expected.stdout,
+          err: "",
+        });
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

@@ -45,9 +45,9 @@ ts	phase	decision	why	evidence	result
 
 Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the **unslop** skill applies to log text too).
 
-Run the helper with `node <plugin>/skills/show-me-your-work/scripts/log.mjs <logfile> <phase> <decision> <why> <evidence> <result>`, where `<plugin>` is the installed plugin directory. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, `@`, or `"` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
+Use the helper `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>`. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, `@`, or `"` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
 
-Call the helper directly or through a shell function. A command string held in a variable, as in `L="node <path>/log.mjs"; $L ...`, fails in zsh, which does not word-split an unquoted variable.
+Call the helper directly or through a shell function. A command string held in a variable, as in `L="bash <path>/log.sh"; $L ...`, fails in zsh, which does not word-split an unquoted variable.
 
 Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. For loop runs, one row per iteration. Skip the trivial and self-evident.
 
@@ -55,7 +55,7 @@ A run is one agent conversation, including its later turns and any summary of it
 
 ## Where it lives
 
-By default the log is a working artifact, not committed. Keep it at `decisions.tsv` in the work dir, or `.audit/<task-slug>.tsv` when several efforts run at once, and leave it out of git. `scripts/log.mjs` does this for a log inside a git worktree: it adds the log to the repository's local `info/exclude` file and never edits `.gitignore`. A bare `printf` does not, so the log shows up in `git status`. To commit a log that `log.mjs` excluded, use `git add -f`.
+By default the log is a working artifact, not committed. Keep it at `decisions.tsv` in the work dir, or `.audit/<task-slug>.tsv` when several efforts run at once, and leave it out of git. `scripts/log.sh` does this for a log inside a git worktree: it adds the log to the repository's local `info/exclude` file and never edits `.gitignore`. A bare `printf` does not, so the log shows up in `git status`. To commit a log that `log.sh` excluded, use `git add -f`.
 
 Commit it only when the work is ambitious enough that a reviewer needs the trail to trust the result.
 

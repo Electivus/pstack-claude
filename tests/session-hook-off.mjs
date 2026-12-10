@@ -14,7 +14,7 @@ const { roles: modelRoles } = JSON.parse(readFileSync(new URL("../plugins/pstack
 // A sheet line for every role models.json lists, `panel` on the panel roles. A
 // hook may read role lines only from a sheet that names every role and passes
 // setup-pstack's checks, as Copilot's does, so a hook said to take nothing
-// from the sheet gets one. sheet.mjs wants two vendors on a panel unless the
+// from the sheet gets one. sheet.awk wants two vendors on a panel unless the
 // sheet says `panel vendors: any`.
 export const everyRoleSheet = (model, panel = model) =>
   modelRoles.map(({ role, models: tier }) => `${role}: ${tier === "panel" ? panel : model}\n`).join("") + (panel === model ? "panel vendors: any\n" : "");

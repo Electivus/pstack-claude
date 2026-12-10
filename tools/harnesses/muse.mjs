@@ -1,18 +1,30 @@
 import { PLUGIN } from "../plugin.mjs";
 import {
   OFF_CASES,
-  SESSION_START_MJS,
+  READ_SHEET_SH,
+  SESSION_START_PS1,
+  SESSION_START_SH,
   SESSION_START_STATUS,
-  SHEET_CASES,
-  SHEET_MJS,
+  SHEET_AWK,
   tierExamples,
   tierModelNamesSection,
-  WINDOWS_SHEET_CASES,
+  WINDOWS_OFF_CASES,
 } from "./shared.mjs";
 
 // Muse's native hook schema takes one command argv per hook, with no
-// per-OS variant. node spawns the same argv on every OS.
-export const MUSE_HOOKS = [{ id: "session-start", script: "hooks/session-start.mjs", command: ["node", "hooks/session-start.mjs", "muse"] }];
+// per-OS variant, and rejects a `commandWindows`-style field. One argv
+// cannot spawn on every OS: Windows has no `sh` unless Git's usr\bin lands
+// on the harness PATH, and Unix has no powershell.exe. The manifest
+// therefore declares a pair, the shell script and the PowerShell script,
+// and each stands down on the OS the other owns.
+export const MUSE_HOOKS = [
+  { id: "session-start", script: "hooks/session-start.sh", command: ["sh", "hooks/session-start.sh", "muse"] },
+  {
+    id: "session-start-windows",
+    script: "hooks/session-start.ps1",
+    command: ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "hooks/session-start.ps1", "muse"],
+  },
+];
 
 // The Muse manifest's skill list, rewritten from the tree the generator
 // planned: one skill capability per skill directory, each pointing at its
@@ -66,6 +78,7 @@ export function validateMuseManifest(manifest, { claude, pathExists }) {
   for (const { id, script } of MUSE_HOOKS) {
     if (!pathExists(`${PLUGIN}/${script}`)) throw new Error(`${at}: SessionStart hook "${id}" runs ${script}, which is not in the plugin`);
   }
+  if (!pathExists(`${PLUGIN}/models.json`)) throw new Error(`${at}: hooks/session-start.ps1 reads models.json, which is not in the plugin`);
 }
 
 export function museModelNamesSection(models) {
@@ -94,14 +107,17 @@ export default {
   key: "muse",
   mapping: "muse-tools.md",
   modelNames: museModelNamesSection,
-  windowsHook: { form: "node", file: ".muse-plugin/plugin.json" },
-  sheetReaders: [{ file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES, windowsCases: WINDOWS_SHEET_CASES }],
+  windowsHook: { form: "powershell-argv", file: ".muse-plugin/plugin.json" },
+  sheetReaders: [
+    { file: SESSION_START_SH, through: [READ_SHEET_SH, SHEET_AWK, `${PLUGIN}/hooks/muse-context.awk`], cases: "tests/session-hook.test.mjs" },
+    { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
+  ],
   reflect: {
     unknown:
       "muse-tools.md sends other skills' project copies to `.agents/skills/`, but its reflect row names no folder and " +
       "nothing says whether Muse loads `.claude/skills/`",
   },
-  sessionHookOff: { form: "keeps-roles", cases: OFF_CASES },
+  sessionHookOff: { form: "keeps-roles", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [
     {
       when: "any session",

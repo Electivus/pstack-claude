@@ -1,6 +1,6 @@
 // Every runtime with a session hook, asked through sessionHookOffCases what
-// `session hook: off` does, against the form its row declares. GitHub
-// Copilot's Windows command is asked in session-hook-windows.test.mjs.
+// `session hook: off` does, against the form its row declares. The Windows
+// commands are asked in session-hook-windows.test.mjs.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -19,7 +19,7 @@ const read = (file) => readFileSync(join(pluginRoot, file), "utf8");
 const mandate = read("hooks/session-start-context.md").trimEnd();
 const sessionStart = (hooksFile) => JSON.parse(read(hooksFile)).hooks.SessionStart[0].hooks[0].command;
 
-// Run a session-start.mjs command as its runtime starts it, under a fresh HOME
+// Run a session-start.sh command as its runtime starts it, under a fresh HOME
 // with `sheet` in `sheetDir`, and return its stdout.
 function runSh({ command, sheetDir, env = {} }, sheet) {
   const home = mkdtempSync(join(tmpdir(), "pstack-hook-off-"));

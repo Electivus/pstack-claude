@@ -49,10 +49,10 @@ test("the Vibe build carries the native manifest, the routing hook, and one docu
 
   const hooks = readFileSync(join(build, "ai.mistral.vibe/hooks.toml"), "utf8");
   expect(hooks).toContain('type = "session_start"');
-  // Vibe runs the hook in the plugin root, through Git Bash, PowerShell, or
-  // cmd.exe on Windows, so the command names the script relative to that root
-  // and expands no variable.
-  expect(Bun.TOML.parse(hooks).hooks[0].command).toBe("node ./hooks/session-start.mjs vibe");
+  expect(hooks).toContain("session-start.sh");
+  // Vibe's session staging drops the executable bit, so the hook runs the
+  // script through sh rather than executing it directly.
+  expect(Bun.TOML.parse(hooks).hooks[0].command).toContain(' ; sh "$PLUGIN_ROOT/hooks/session-start.sh" vibe # ');
 
   const documents = readdirSync(join(build, "ai.mistral.vibe/agents")).sort();
   const agents = readdirSync(join(repoRoot, "plugins/pstack/agents"))

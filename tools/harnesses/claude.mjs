@@ -1,5 +1,5 @@
 import { SKILLS } from "../plugin.mjs";
-import { OFF_CASES, SESSION_START_MJS, SHEET_CASES, SHEET_MJS, WINDOWS_SHEET_CASES } from "./shared.mjs";
+import { OFF_CASES, READ_SHEET_SH, SESSION_START_SH } from "./shared.mjs";
 
 // Claude Code is not a RUNTIMES row: the skills are written for it, so it has
 // no mapping file, Model names section, or packaging validator. Its hooks file
@@ -10,11 +10,13 @@ export const CLAUDE_CODE = {
   name: "Claude Code",
   routing: "hook",
   envOptOut: "always",
-  // Claude Code runs the command through Git Bash on Windows. The hooks file's
-  // `powershell` field is for VS Code's Local agent, which runs it instead.
-  windowsHook: { form: "node", file: "hooks/hooks.json" },
+  windowsHook: {
+    form: "unknown",
+    file: "hooks/hooks.json",
+    why: "the hook's one command starts a .sh script; nothing here says which shell Claude Code runs a plugin hook with on Windows",
+  },
   hookSources: () => ["hooks/hooks.json"],
-  sheetReaders: [{ file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES, windowsCases: WINDOWS_SHEET_CASES }],
+  sheetReaders: [{ file: SESSION_START_SH, through: [READ_SHEET_SH], cases: "tests/session-hook.test.mjs" }],
   reflect: {
     folder: "`.claude/skills/<skill>/`",
     stated: "show its destination, `.claude/skills/<skill>/` or",

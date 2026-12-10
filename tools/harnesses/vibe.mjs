@@ -1,5 +1,5 @@
 import { code, PLUGIN } from "../plugin.mjs";
-import { OFF_CASES, panelSkills, roleSkills, SESSION_START_MJS, SHEET_CASES, SHEET_MJS, tierRoles, WINDOWS_SHEET_CASES } from "./shared.mjs";
+import { OFF_CASES, panelSkills, READ_SHEET_SH, roleSkills, SESSION_START_PS1, SESSION_START_SH, tierRoles, WINDOWS_OFF_CASES } from "./shared.mjs";
 
 const EXTENSION = "ai.mistral.vibe";
 
@@ -51,7 +51,7 @@ export function validateVibeBuild({ manifest, read, pathExists, readdir, overlay
   if (!pathExists(hooks)) throw new Error(`${at}: ${hooks} is missing`);
   const text = read(hooks);
   if (!text.includes('type = "session_start"')) throw new Error(`${hooks}: expected a session_start hook`);
-  if (!text.includes("hooks/session-start.mjs")) throw new Error(`${hooks}: the hook must run hooks/session-start.mjs`);
+  if (!text.includes("session-start.sh")) throw new Error(`${hooks}: the hook must run hooks/session-start.sh`);
   const agents = readdir(`${extDir}/agents`).filter((file) => file.endsWith(".toml"));
   const claude = readdir(`${PLUGIN}/agents`).filter((file) => file.endsWith(".md"));
   if (agents.length !== claude.length) {
@@ -87,9 +87,12 @@ export default {
   envOptOut: "if-forwarded",
   mapping: "vibe-tools.md",
   modelNames: vibeModelNamesSection,
-  sheetReaders: [{ file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES, windowsCases: WINDOWS_SHEET_CASES }],
+  sheetReaders: [
+    { file: SESSION_START_SH, through: [READ_SHEET_SH], cases: "tests/session-hook.test.mjs" },
+    { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
+  ],
   reflect: { unknown: "vibe-tools.md's reflect row covers transcripts only, and the file names no folder Vibe loads project skills from" },
-  sessionHookOff: { form: "silent", cases: OFF_CASES },
+  sessionHookOff: { form: "silent", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [{ when: "any session", answer: "unable", stated: "Count the session as unable to wake itself" }],
   skillPreambles: true,
   configureInstall(profile, id) {
@@ -106,8 +109,8 @@ export default {
       manifest: manifestPath,
       validate: (options) => validateVibeBuild({ ...options, overlays, manifestPath, extensionDir }),
       hookSources: (manifest) => manifest.extensions?.[EXTENSION] ? [hook] : [],
-      // Git Bash, PowerShell, and cmd.exe each run the one node command.
-      windowsHook: { form: "node", file: hook },
+      // Git Bash runs the sh half. PowerShell runs session-start.ps1.
+      windowsHook: { form: "powershell-polyglot", file: hook },
       ownedDirs: [agentDir],
       planFiles({ agents, put }) {
         for (const agent of agents) {

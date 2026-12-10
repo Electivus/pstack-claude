@@ -1,16 +1,19 @@
 import { isDeepStrictEqual } from "node:util";
 import { code, PLUGIN } from "../plugin.mjs";
-import { OFF_CASES, panelSkills, roleSkills, SESSION_START_MJS, SHEET_CASES, SHEET_MJS, tierRoles, WINDOWS_SHEET_CASES } from "./shared.mjs";
+import { OFF_CASES, panelSkills, READ_SHEET_SH, roleSkills, SESSION_START_SH, tierRoles, WINDOWS_OFF_CASES } from "./shared.mjs";
 
-// Antigravity runs the command in the plugin root, through sh, or cmd on
-// Windows, and node runs the script alike under both.
-const agyScript = "hooks/session-start.mjs";
-const agyCommand = `node ./${agyScript} agy`;
+const agyScript = "hooks/session-start.sh";
+// sh treats the fallback as a comment. cmd suppresses the launch error and
+// reaches Git, which adds its bundled sh to PATH on Windows. An explicit Git
+// directory keeps a shell alias in the plugin root, even inside a checkout.
+// The alias's ! needs cmd's default of delayed expansion off.
+const agyUnixCommand = `./${agyScript} agy`;
+const agyCommand = `${agyUnixCommand} # 2>NUL || git --git-dir=.git -c alias.pstack-session-start=!sh pstack-session-start ${agyUnixCommand}`;
 export const AGY_HOOKS = {
   "pstack-routing": { SessionStart: [{ type: "command", command: agyCommand }] },
 };
 
-export function validateAgyManifest(manifest, { claude, read, statOf, exclude = [] }) {
+export function validateAgyManifest(manifest, { claude, read, statOf, checkExecutable = true, exclude = [] }) {
   if (!exclude.includes("agents")) {
     throw new Error('installer/lib/harnesses.mjs: agy layout must exclude top-level "agents"');
   }
@@ -21,7 +24,9 @@ export function validateAgyManifest(manifest, { claude, read, statOf, exclude = 
   if (!isDeepStrictEqual(JSON.parse(read(hooksFile)), AGY_HOOKS)) {
     throw new Error(`${hooksFile}: expected pstack-routing.SessionStart to run ${agyCommand}`);
   }
-  if (!statOf(agyScript)?.isFile()) throw new Error(`${hooksFile}: ${agyScript} is not a file in the plugin`);
+  const script = statOf(agyScript);
+  if (!script?.isFile()) throw new Error(`${hooksFile}: ${agyScript} is not a file in the plugin`);
+  if (checkExecutable && !(script.mode & 0o111)) throw new Error(`${hooksFile}: ${agyScript} is not executable`);
   for (const rel of [manifest.logo, "hooks.json", agyScript].filter(Boolean)) {
     const top = rel.split("/")[0];
     if (exclude.includes(top)) {
@@ -69,14 +74,21 @@ export default {
   envOptOut: "if-forwarded",
   mapping: "agy-tools.md",
   modelNames: agyModelNamesSection,
-  windowsHook: { form: "node", file: "hooks.json" },
-  sheetReaders: [{ file: SESSION_START_MJS, through: [SHEET_MJS], cases: SHEET_CASES, windowsCases: WINDOWS_SHEET_CASES }],
+  windowsHook: { form: "polyglot", file: "hooks.json" },
+  sheetReaders: [
+    {
+      file: SESSION_START_SH,
+      through: [READ_SHEET_SH, `${PLUGIN}/hooks/agy-context.awk`],
+      cases: "tests/session-hook.test.mjs",
+      windowsCases: "tests/session-hook-windows.test.mjs",
+    },
+  ],
   reflect: {
     unknown:
       "agy-tools.md's reflect row names no destination; its general sentence that project skills load from `.agents/skills/` " +
       "(or `.claude/skills/` when registered) does not say where reflect's copy goes",
   },
-  sessionHookOff: { form: "keeps-roles", cases: OFF_CASES },
+  sessionHookOff: { form: "keeps-roles", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [
     {
       when: "any session",
@@ -89,10 +101,10 @@ export default {
   manifest: `${PLUGIN}/.antigravity-plugin/plugin.json`,
   configureInstall(profile) {
     return {
-      validate: ({ manifest, read, statOf }) =>
+      validate: ({ manifest, read, statOf, checkExecutable }) =>
         validateAgyManifest(manifest, {
           claude: JSON.parse(read(`${PLUGIN}/.claude-plugin/plugin.json`)),
-          read, statOf, exclude: profile?.layout?.exclude,
+          read, statOf, checkExecutable, exclude: profile?.layout?.exclude,
         }),
     };
   },
