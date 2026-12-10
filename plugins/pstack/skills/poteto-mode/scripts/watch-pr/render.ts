@@ -152,7 +152,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
             ? "action=upgrade GitHub CLI, then rearm"
             : blocker.failure.kind === "graphql-refused"
               ? "action=run watch-pr where gh can reach GitHub GraphQL, such as a local session"
-              : "action=verify current PR context, GitHub authentication, and API availability, then rearm",
+              : blocker.failure.kind === "not-found"
+                ? "action=check the repository name and the pull request number, and that gh's account can read the repository, then rearm"
+                : "action=verify current PR context, GitHub authentication, and API availability, then rearm",
       ].join("\n");
     default: {
       const exhaustive: never = blocker;
