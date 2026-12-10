@@ -196,6 +196,17 @@ describe("RexChild", () => {
     await run.child.exited;
   }, 15_000);
 
+  test("a signal after Rex has named the tab's process, as when the parent exits, ends the tab's pi and leaves no launch file", async () => {
+    const run = launch("x", { script: { hang: true } });
+    await waitFor(() => run.started.length === 1 && run.pi().length === 2);
+    const [{ pid }, { tool }] = run.pi();
+    run.child.signal("SIGTERM");
+    // Read before anything else runs: an exiting parent runs nothing after the signal.
+    expect(run.leftovers()).toEqual([]);
+    await waitFor(() => !alive(pid) && !alive(tool));
+    await run.child.exited;
+  });
+
   test("an aborted turn is a run stopped in Rex", async () => {
     const run = launch("x", { script: { stopReason: "aborted" } });
     expect(await run.child.exited).toMatchObject({ settled: true, interruption: "stopped in Rex" });
