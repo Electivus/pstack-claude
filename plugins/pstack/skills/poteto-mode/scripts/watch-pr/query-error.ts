@@ -6,6 +6,21 @@ import type { QueryFailure } from "./types.ts";
 export const GRAPHQL_REFUSAL =
   "GitHub GraphQL is not available from Claude Code sessions";
 
+// GitHub's GraphQL answer for a repository or pull request it does not have,
+// which is also its answer for a repository the token cannot read. `gh api
+// graphql` prints it after "gh: ", and gh's own commands print it after
+// "GraphQL: " with the field path in parentheses. Newer gh prints a hint block
+// first, so every line is checked.
+const UNRESOLVED =
+  /^(?:gh|GraphQL): (Could not resolve to a (?:Repository|PullRequest) .*?)(?: \([\w.]+\))?$/;
+export function unresolvedMessage(stderr: string): string | undefined {
+  for (const line of stderr.split(/\r?\n/)) {
+    const match = UNRESOLVED.exec(line.trim());
+    if (match) return match[1].slice(0, 240);
+  }
+  return undefined;
+}
+
 export class WatcherQueryError extends Error {
   readonly failure: QueryFailure;
   constructor(failure: QueryFailure) {

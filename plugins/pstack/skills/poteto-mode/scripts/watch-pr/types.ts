@@ -269,7 +269,8 @@ export type QueryFailure =
         | "deadline"
         | "spawn-failed"
         | "unsupported-gh"
-        | "graphql-refused";
+        | "graphql-refused"
+        | "not-found";
       readonly retryable: false;
       readonly detail: string;
     }
