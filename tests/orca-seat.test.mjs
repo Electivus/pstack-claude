@@ -81,7 +81,8 @@ bad("unexpected " + argv.join(" "));
     }
     return [...args, ...flags];
   };
-  const calls = () => (existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+  // The fake creates the record and then writes its first line, so a read between the two finds it empty.
+  const calls = () => (existsSync(record) ? readFileSync(record, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
   const run = (seat, { flags, omit, path = bin, cwd, extra = {} } = {}) => {
     // The timeout turns a seat that never ends into a failed test instead of a hung suite.
     const result = spawnSync(process.execPath, argsFor(seat, { flags, omit }), { encoding: "utf8", env: env(extra, path), cwd, timeout: 4000, killSignal: "SIGKILL" });
