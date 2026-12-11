@@ -77,6 +77,13 @@ test("only an exact pi agent host: rex line runs agents in Rex tabs", () => {
   }
 });
 
+test("only an exact pi agent host: tmux line runs agents in tmux panes", () => {
+  expect(parseSheet("bug-fix: opus\r\npi agent host: tmux\r\n").tmuxHost).toBe(true);
+  for (const sheet of ["bug-fix: opus\n", "pi agent host: rex\n", "pi agent host: tmux \n", "agent host: tmux\n", "pi agent host: Tmux\n"]) {
+    expect({ sheet, tmux: parseSheet(sheet).tmuxHost }).toEqual({ sheet, tmux: false });
+  }
+});
+
 test("an agent file loads as pstack:<name> with its body and model, and an effort is checked against models.json", () => {
   const root = mkdtempSync(join(tmpdir(), "pstack-agents-"));
   try {

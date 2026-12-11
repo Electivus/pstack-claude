@@ -16,7 +16,7 @@ const append = (entry) => appendFileSync(session, `${JSON.stringify(entry)}\n`);
 const write = (role, text, extra, id) => append({ type: "message", id, message: { role, content: [{ type: "text", text }], ...extra } });
 
 const files = readdirSync(flag("--session-dir")).filter((name) => !name.endsWith(".jsonl"));
-log({ argv, prompt, files, cwd: process.cwd(), env: { PSTACK_PROBE: process.env.PSTACK_PROBE, ORCA_PANE_KEY: process.env.ORCA_PANE_KEY, ORCA_PI_STATUS_OWNED: process.env.ORCA_PI_STATUS_OWNED }, rexBlock: process.env.REX_BLOCK });
+log({ argv, prompt, files, cwd: process.cwd(), env: { PSTACK_PROBE: process.env.PSTACK_PROBE, ORCA_PANE_KEY: process.env.ORCA_PANE_KEY, ORCA_PI_STATUS_OWNED: process.env.ORCA_PI_STATUS_OWNED }, rexBlock: process.env.REX_BLOCK, tmuxPane: process.env.TMUX_PANE });
 if (script.exit !== undefined) {
   if (script.stderr) process.stderr.write(script.stderr);
   process.exit(script.exit);
@@ -24,6 +24,30 @@ if (script.exit !== undefined) {
 if (script.startDelay) await sleep(script.startDelay);
 
 const inbox = join(dir, "inbox.jsonl");
+// In a real terminal, as in a tmux pane, read the editor as pi does: bracketed pastes go into it, and Enter submits it.
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(true);
+  process.stdout.write("\x1b[?2004h");
+  let input = "";
+  let draft = "";
+  process.stdin.on("data", (chunk) => {
+    input += chunk.toString("utf8");
+    for (;;) {
+      const paste = /^\x1b\[200~([\s\S]*?)\x1b\[201~/.exec(input);
+      if (paste) {
+        draft += paste[1];
+        input = input.slice(paste[0].length);
+      } else if (input.startsWith("\r")) {
+        if (draft.trim()) appendFileSync(inbox, `${JSON.stringify(draft)}\n`);
+        draft = "";
+        input = input.slice(1);
+      } else if (input && !input.startsWith("\x1b")) {
+        draft += input[0];
+        input = input.slice(1);
+      } else break;
+    }
+  });
+}
 const typed = () => (existsSync(inbox) ? readFileSync(inbox, "utf8").split("\n").filter(Boolean) : []);
 const unsubmitted = typed().length;
 write("user", prompt);

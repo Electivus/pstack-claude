@@ -86,6 +86,7 @@ interface Sheet {
   t3Host: boolean;
   orcaHost: boolean;
   rexHost: boolean;
+  tmuxHost: boolean;
   piModels: Map<string, string>;
 }
 
@@ -109,6 +110,7 @@ export function parseSheet(text: string): Sheet {
     t3Host: lines.some((l) => l === "pi agent host: t3"),
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
     rexHost: lines.some((l) => l === "pi agent host: rex"),
+    tmuxHost: lines.some((l) => l === "pi agent host: tmux"),
     piModels,
   };
 }

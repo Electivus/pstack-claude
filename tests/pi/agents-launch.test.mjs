@@ -788,3 +788,63 @@ describe("pi agent host: rex", () => {
     expect(rexCalls(w)).toEqual([]);
   });
 });
+
+describe("pi agent host: tmux", () => {
+  const fakeTmux = fileURLToPath(new URL("./fake-tmux.mjs", import.meta.url));
+  const interactivePi = fileURLToPath(new URL("./fake-interactive-pi.mjs", import.meta.url));
+  const sheet = "pi agent host: tmux\n";
+  const tabPi = { pi: { command: interactivePi, args: [] } };
+  const tmuxBin = (w) => {
+    const bin = join(w.agentDir, "tmux-bin");
+    if (!existsSync(bin)) {
+      mkdirSync(bin);
+      writeFileSync(join(bin, "tmux"), `#!/bin/sh\nexec ${JSON.stringify(fakeTmux)} "$@"\n`, { mode: 0o755 });
+    }
+    return bin;
+  };
+  const inTmux = (w) => ({
+    TMUX: `${join(w.agentDir, "sock")},1,0`,
+    TMUX_PANE: "%3",
+    PATH: `${tmuxBin(w)}:${process.env.PATH}`,
+    FAKE_ORCA_DIR: w.agentDir,
+    HC_TERMINAL_ID: undefined,
+    REX_BLOCK: undefined,
+    ORCA_TERMINAL_HANDLE: undefined,
+    ORCA_STRUCTURED_SESSION: undefined,
+  });
+  const tmuxCalls = (w) => (existsSync(join(w.agentDir, "calls.jsonl")) ? readEntries(join(w.agentDir, "calls.jsonl")) : []);
+  const modes = (w) => w.invocations().map((inv) => flag(inv, "--mode"));
+
+  test("an agent runs as an interactive pi in a tmux pane beside the session's, titled after it, and its record names the host and the pid", async () => {
+    const { w, pi, ctx } = setup({ sheet, settings: tabPi });
+    const result = await withEnv(inTmux(w), () => pi.call("agent", { description: "watch me", prompt: "hello" }, ctx));
+    expect(resultText(result)).toContain("reply to hello");
+    const [child] = readEntries(join(w.agentDir, "pi.jsonl"));
+    expect(child.argv).toContain("--no-approve");
+    expect(child.argv).not.toContain("--mode");
+    expect(child.tmuxPane).toBe("%7");
+    const id = pi.entries[0].data.agent.id;
+    expect(tmuxCalls(w)).toContainEqual(["select-pane", "-t", "%7", "-T", `watch me (${id})`]);
+    expect(tmuxCalls(w).find((argv) => argv[0] === "split-window").slice(0, 7)).toEqual(["split-window", "-d", "-h", "-l", "50%", "-t", "%3"]);
+    expect(pi.entries.map((e) => [e.data.status, e.data.host, e.data.pid])).toContainEqual(["running", "tmux", child.pid]);
+    expect(pi.entries.at(-1).data.status).toBe("completed");
+  });
+
+  test("outside tmux, the tmux line leaves the child on rpc", async () => {
+    const { w, pi, ctx } = setup({ sheet });
+    await withEnv({ ...inTmux(w), TMUX: undefined, TMUX_PANE: undefined }, () => pi.call("agent", { description: "r", prompt: "x" }, ctx));
+    expect(modes(w)).toEqual(["rpc"]);
+    expect(tmuxCalls(w)).toEqual([]);
+  });
+
+  test("with both lines in a Rex terminal inside tmux, rex wins", async () => {
+    const { w, pi, ctx } = setup({ sheet: "pi agent host: tmux\npi agent host: rex\n", settings: tabPi });
+    const fakeRex = fileURLToPath(new URL("./fake-rex.mjs", import.meta.url));
+    const rexBin = join(w.agentDir, "rex-bin");
+    mkdirSync(rexBin);
+    writeFileSync(join(rexBin, "rex"), `#!/bin/sh\nexec ${JSON.stringify(fakeRex)} "$@"\n`, { mode: 0o755 });
+    await withEnv({ ...inTmux(w), REX_BLOCK: "block:parent", REX_BIN_DIR: rexBin }, () => pi.call("agent", { description: "both", prompt: "x" }, ctx));
+    expect(pi.entries[0].data).toMatchObject({ status: "running", host: "rex" });
+    expect(tmuxCalls(w).filter((argv) => argv[0] === "split-window")).toEqual([]);
+  });
+});
