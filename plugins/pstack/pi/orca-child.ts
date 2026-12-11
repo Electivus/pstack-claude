@@ -11,6 +11,7 @@ import {
   E2BIG_STEER_ERROR,
   type LaunchFiles,
   prepareLaunchFiles,
+  removeLaunchFiles,
   SETTLE_POLL_MS,
   settledRun,
   shellQuote,
@@ -151,6 +152,8 @@ export class OrcaChild {
 
   signal(signal: NodeJS.Signals): void {
     this.terminalPid ??= stopLaunch(this.files);
+    // The caller is exiting, so the run never reaches the cleanup that removes these.
+    removeLaunchFiles(this.files);
     if (this.terminalPid !== undefined) signalGroup(this.terminalPid, signal);
   }
 

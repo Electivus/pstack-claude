@@ -372,6 +372,17 @@ describe("OrcaChild", () => {
     await run.child.exited;
   }, 15_000);
 
+  test("a signal after Orca has answered terminal create, as when the parent exits, ends the tab's pi and leaves no launch file", async () => {
+    const run = launch("x", { script: { hang: true } });
+    await waitFor(() => run.started.length === 1 && run.pi().length === 2);
+    const [{ pid }, { tool }] = run.pi();
+    run.child.signal("SIGTERM");
+    // Read before anything else runs: an exiting parent runs nothing after the signal.
+    expect(run.leftovers()).toEqual([]);
+    await waitFor(() => !alive(pid) && !alive(tool));
+    await run.child.exited;
+  });
+
   test("end before the terminal is created ends it as soon as it is", async () => {
     const run = launch("never mind", { script: { hang: true } });
     run.child.end(GRACE);
