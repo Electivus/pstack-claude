@@ -138,9 +138,10 @@ describe("registry", () => {
     expect(w.invocations()).toHaveLength(1);
     await waitFor(() => !alive(first.pid));
     expect((await listAgents(resumed, ctx))[0].status).toBe("stopped");
+    expect(resumed.messages.map(({ message, options }) => [message.details.status, options])).toEqual([["stopped", { triggerTurn: false }]]);
 
     await resumed.call("send_message", { to: id, message: "again" }, ctx);
-    await waitFor(() => resumed.messages.length === 1);
+    await waitFor(() => resumed.messages.length === 2);
     const second = w.invocations()[1];
     expect(flag(second, "--session-id")).toBe(flag(first, "--session-id"));
     expect(second.cwd).toBe(first.cwd);
@@ -238,9 +239,10 @@ describe("registry", () => {
     await waitFor(() => !alive(first.pid));
     expect(w.logged("sigterm-ignored")).toHaveLength(failure === "restore" ? 1 : 2);
     expect((await listAgents(resumed, ctx))[0].status).toBe("stopped");
+    expect(resumed.messages.map(({ message, options }) => [message.details.status, options])).toEqual([["stopped", { triggerTurn: false }]]);
 
     await resumed.call("send_message", { to: id, message: "again" }, ctx);
-    await waitFor(() => resumed.messages.length === 1);
+    await waitFor(() => resumed.messages.length === 2);
     expect(flag(w.invocations()[1], "--session-id")).toBe(flag(first, "--session-id"));
   });
 
@@ -416,7 +418,7 @@ describe("registry", () => {
     expect([reusedParent.pid, stranger.pid].map(alive)).toEqual([true, true]);
   });
 
-  test("session_shutdown stops every running agent without a notice, and a second shutdown is a no-op", async () => {
+  test("session_shutdown stops every running agent with one notice each that starts no turn, and neither a second shutdown nor a resume sends another", async () => {
     const { w, pi, ctx } = setup({ script: { default: [{ spawn: "running" }, { sleep: 30000 }] } });
     await pi.call("agent", { description: "one", prompt: "x", run_in_background: true }, ctx);
     await pi.call("agent", { description: "two", prompt: "x", run_in_background: true }, ctx);
@@ -427,10 +429,36 @@ describe("registry", () => {
     // A child kills its running command as it exits and does not wait for it.
     await waitFor(() => w.logged("grandchild").every((r) => !alive(r.pid)));
     expect((await listAgents(pi, ctx)).map((a) => a.status)).toEqual(["stopped", "stopped"]);
-    expect(pi.messages).toEqual([]);
+    const notices = () => pi.messages.map(({ message, options }) => [message.details.status, options]);
+    expect(notices()).toEqual([["stopped", { triggerTurn: false }], ["stopped", { triggerTurn: false }]]);
 
     await pi.emit("session_shutdown", { reason: "quit" }, ctx);
-    expect(pi.messages).toEqual([]);
+    expect(pi.messages).toHaveLength(2);
+    const resumed = await restore(w, pi.entries);
+    expect((await listAgents(resumed, ctx)).map((a) => a.status)).toEqual(["stopped", "stopped"]);
+    expect(resumed.messages).toEqual([]);
+  });
+
+  test("a restored agent whose launching session ended without a shutdown sends one notice with the interruption text, without starting a turn", async () => {
+    const { w, pi, ctx } = setup();
+    const { content } = await pi.call("agent", { description: "waited on", prompt: "x", run_in_background: true }, ctx);
+    expect(content.map((c) => c.text).join("")).toContain("You will be notified automatically");
+    await waitFor(() => pi.messages.length === 1);
+    const gone = w.spawn("sleep", ["0.1"]);
+    await exitOf(gone);
+    const running = recordWith(pi.entries[0].data, { status: "running", pid: gone.pid, parentPid: gone.pid });
+
+    const resumed = await restore(w, [agentEntry(running)]);
+    for (let look = 0; look < 3; look++) expect((await listAgents(resumed, ctx))[0].status).toBe("stopped");
+    expect(resumed.messages.map(({ options }) => options)).toEqual([{ triggerTurn: false }]);
+    const { message } = resumed.messages[0];
+    expect(message.content).toContain("status: stopped");
+    expect(message.content).toContain("(interrupted: the session that started it ended)");
+    expect(message.details).toMatchObject({ agentId: running.agent.id, status: "stopped", triggerTurn: false });
+
+    const again = await restore(w, [agentEntry(running), ...resumed.entries]);
+    expect((await listAgents(again, ctx))[0].status).toBe("stopped");
+    expect(again.messages).toEqual([]);
   });
 
   for (const how of ["exit", "SIGINT"]) {
