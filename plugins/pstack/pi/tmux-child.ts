@@ -1,5 +1,6 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { alive, type ChildExit, signalGroup, terminateGroup } from "./child.ts";
 import { sizeOf } from "./hc-child.ts";
@@ -45,6 +46,20 @@ export function splitTarget(panes: string, parent: string): { target: string; be
     .map(([id]) => id);
   const last = agents.at(-1);
   return last ? { target: last, beside: false } : { target: parent, beside: true };
+}
+
+// tmux can leave the process of a pane it has closed unreaped, as when pi is killed
+// as the pane's terminal closes, until another of its children exits. A signal 0
+// still reaches that zombie, so the run would wait on it for good.
+export function running(pid: number): boolean {
+  if (!alive(pid)) return false;
+  let stat = "";
+  try {
+    stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  } catch {}
+  // The state follows the command name, which is in parentheses and may hold any character.
+  const state = stat ? stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) : spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout?.trim()[0];
+  return state !== "Z";
 }
 
 export interface TmuxOptions {
@@ -95,6 +110,7 @@ export class TmuxChild {
       screen: () => this.screen(),
       close: () => this.close(opts.graceMs),
       formatError: tmuxError,
+      running,
     });
   }
 
@@ -184,7 +200,7 @@ export class TmuxChild {
 
   private stop(graceMs: number): void {
     const pid = this.terminalPid;
-    if (pid !== undefined) void terminateGroup(pid, () => alive(pid), graceMs, this.exited);
+    if (pid !== undefined) void terminateGroup(pid, () => running(pid), graceMs, this.exited);
   }
 
   // tmux removes a pane whose program exits, unless remain-on-exit keeps it.
@@ -192,7 +208,7 @@ export class TmuxChild {
     // tmux can start the pane and still fail split-window, as when it answers after the call gave up.
     this.terminalPid ??= stopLaunch(this.files);
     this.stop(graceMs);
-    await waitProcessExit(() => this.terminalPid);
+    await waitProcessExit(() => this.terminalPid, running);
     // tmux never reuses a pane id on a server, so this cannot close another pane.
     if (this.pane !== undefined) await this.exec(["kill-pane", "-t", this.pane]).catch(() => undefined);
   }

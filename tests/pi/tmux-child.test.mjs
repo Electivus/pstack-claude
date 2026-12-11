@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { sessionFile } from "../../plugins/pstack/pi/agents.ts";
 import { SETTLE_POLL_MS } from "../../plugins/pstack/pi/orca-child.ts";
-import { AGENT_OF, splitTarget, TmuxChild, tmuxSession } from "../../plugins/pstack/pi/tmux-child.ts";
+import { AGENT_OF, running, splitTarget, TmuxChild, tmuxSession } from "../../plugins/pstack/pi/tmux-child.ts";
 import { alive, readEntries, waitFor } from "./harness.mjs";
 import { expectNoneLeft, recordTimers, stopRecording } from "./timer-recorder.mjs";
 
@@ -87,7 +87,8 @@ describe("TmuxChild", () => {
     expect(pi.env).toMatchObject({ PSTACK_PROBE: "it's $HOME" });
     // The pane's own TMUX_PANE, not the parent's, so the agent's agents split its pane.
     expect(pi.tmuxPane).toBe("%7");
-    expect(alive(pi.pid)).toBe(false);
+    // Ended: the process that started it may not have reaped it yet.
+    expect(running(pi.pid)).toBe(false);
     expect(run.calls("kill-pane")).toEqual([["kill-pane", "-t", "%7"]]);
     expect(run.leftovers()).toEqual([]);
   });
@@ -146,8 +147,8 @@ describe("TmuxChild", () => {
     const [pi, { tool }] = run.pi();
     run.child.end(GRACE);
     expect(await run.child.exited).toMatchObject({ settled: false, stderr: "" });
-    expect(alive(pi.pid)).toBe(false);
-    expect(alive(tool)).toBe(false);
+    expect(running(pi.pid)).toBe(false);
+    expect(running(tool)).toBe(false);
     expect(run.calls("kill-pane")).toHaveLength(1);
   });
 
@@ -178,7 +179,7 @@ describe("TmuxChild", () => {
     expect(await run.child.exited).toMatchObject({ settled: false, errorMessage: "lost" });
     expect(run.pi()).toHaveLength(2);
     const [{ pid }, { tool }] = run.pi();
-    expect([alive(pid), alive(tool)]).toEqual([false, false]);
+    expect([running(pid), running(tool)]).toEqual([false, false]);
     expect(run.leftovers()).toEqual([]);
   });
 
@@ -221,6 +222,20 @@ test("a tmux session needs TMUX and a pane id in TMUX_PANE, takes the socket fro
   expect(tmuxSession({ ...env, TMUX_PANE: " " }, "linux")).toBeUndefined();
   expect(tmuxSession({ ...env, TMUX_PANE: "12" }, "linux")).toBeUndefined();
   expect(tmuxSession(env, "win32")).toBeUndefined();
+});
+
+test("a process its parent has not reaped is not running, as tmux can leave a pane's pi it killed", async () => {
+  // sleep 30 never reaps the child that sh started before exec'ing it.
+  const parent = spawn("sh", ["-c", "sleep 0 & echo $!; exec sleep 30"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  try {
+    const zombie = Number((await new Promise((resolve) => parent.stdout.once("data", resolve))).toString());
+    await waitFor(() => !running(zombie), 3000);
+    expect(alive(zombie)).toBe(true);
+    expect(running(parent.pid)).toBe(true);
+  } finally {
+    kill(parent.pid);
+  }
+  expect(running(2 ** 22 + 1)).toBe(false);
 });
 
 // The same run against a real tmux server on a private socket, when tmux is installed.
