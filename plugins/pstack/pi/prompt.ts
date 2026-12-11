@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { BeforeAgentStartEvent, BeforeAgentStartEventResult, ExtensionAPI, ExtensionHandler } from "@earendil-works/pi-coding-agent";
 
 import { readSheet, type Settings } from "./config.ts";
@@ -25,17 +25,28 @@ const PARALLEL_CALLS =
 
 // With pi skills: compact, pstack's principle-* skills leave the skill listing,
 // which then costs about a third of what it did; poteto-mode reads each leaf by
-// path, so the prompt says where the leaves are. A user's own skill whose name
-// starts with principle- stays listed.
+// path, so the prompt says where the leaves are. A skill leaves only when its file
+// is pstack's own copy, so a user's own principle-* skill stays listed, one that
+// replaces a pstack principle of the same name included.
 function principlesNote(pluginRoot: string): string {
   return `pstack's principle-* skills are left out of the skill listing. Read one at ${join(pluginRoot, "skills", "<name>", "SKILL.md")}, where <name> is the skill's name, such as principle-sequence-verifiable-units.`;
 }
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+function isPstackPrinciple(pluginRoot: string, skill: { name?: unknown; filePath?: unknown }): boolean {
+  const name = typeof skill?.name === "string" ? skill.name : "";
+  if (!name.startsWith(PRINCIPLE_PREFIX) || typeof skill.filePath !== "string") return false;
+  const own = join(pluginRoot, "skills", name, "SKILL.md");
+  return existsSync(own) && realPath(skill.filePath) === realPath(own);
+}
 function dropPrinciples(pluginRoot: string, skills: unknown): boolean {
   if (!Array.isArray(skills)) return false;
-  const kept = skills.filter((skill: { name?: unknown }) => {
-    const name = typeof skill?.name === "string" ? skill.name : "";
-    return !(name.startsWith(PRINCIPLE_PREFIX) && existsSync(join(pluginRoot, "skills", name, "SKILL.md")));
-  });
+  const kept = skills.filter((skill: { name?: unknown; filePath?: unknown }) => !isPstackPrinciple(pluginRoot, skill));
   if (kept.length === skills.length) return false;
   skills.splice(0, skills.length, ...kept);
   return true;

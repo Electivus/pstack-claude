@@ -4,7 +4,7 @@ This file is the release changelog, with one `## <version> - <title>` entry per 
 
 ## 0.9.193 - Pi can leave the principle skills out of its skill listing
 
-- A `pi skills: compact` line in the Pi override sheet leaves pstack's 24 `principle-*` skills out of the skill listing in the system prompt, about a third of pstack's listing. A prompt section tells the model where their `SKILL.md` files are, since `poteto-mode` reads each principle by path. A user's own skill whose name starts with `principle-` stays listed. Without the line nothing changes. See issue #118 for the Claude Code side of the same budget question.
+- A `pi skills: compact` line in the Pi override sheet leaves pstack's 24 `principle-*` skills out of the skill listing in the system prompt, about a third of pstack's listing. A prompt section tells the model where their `SKILL.md` files are, since `poteto-mode` reads each principle by path. A skill leaves the listing only when its file is pstack's own copy, so a user's own `principle-*` skill stays listed, a project or personal skill that replaces a pstack principle of the same name included. Without the line nothing changes. See issue #118 for the Claude Code side of the same budget question.
 
 ## 0.9.192 - Every skill is model-invocable again, as upstream ships them
 
