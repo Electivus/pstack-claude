@@ -164,7 +164,7 @@ const modelsConfig = Type.Object({
   codex: Type.Optional(singleModelTiers),
   available: Type.Array(Type.String()),
   efforts: Type.Array(Type.String()),
-  pi: Type.Object({ fallback: Type.String(), models: Type.Record(Type.String(), Type.Record(Type.String(), Type.String())) }),
+  pi: Type.Object({ fallback: Type.String(), minimaxFlagship: Type.Optional(Type.String()), copilotPreferred: Type.Optional(Type.Record(Type.String(), Type.String())), models: Type.Record(Type.String(), Type.Record(Type.String(), Type.String())) }),
 });
 
 function readModels(modelsFile: string): Static<typeof modelsConfig> {
@@ -206,6 +206,15 @@ export function resolveModel(
   if (provider === "openai" || provider === "openai-codex") {
     const tier = (["default", "strongest", "worker"] as const).find((name) => models.tiers?.[name] === requested);
     const preferred = tier && models.codex?.[tier];
+    if (preferred && registry.find(provider, preferred)) return `${provider}/${preferred}`;
+  }
+  if ((provider === "minimax" || provider === "minimax-cn") && requested === models.tiers?.strongest) {
+    const flagship = models.pi.minimaxFlagship;
+    if (flagship && registry.find(provider, flagship)) return `${provider}/${flagship}`;
+  }
+  // A Copilot catalog may predate a model the table's ID falls back from.
+  if (provider === "github-copilot" || provider === "github-copilot-compat") {
+    const preferred = models.pi.copilotPreferred?.[requested];
     if (preferred && registry.find(provider, preferred)) return `${provider}/${preferred}`;
   }
   const table = models.pi.models[Object.hasOwn(models.pi.models, provider) ? provider : models.pi.fallback];

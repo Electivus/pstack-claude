@@ -43,6 +43,7 @@ export function fakePi() {
   const messages = [];
   const userMessages = [];
   const entries = [];
+  const usage = [];
   const activeTools = [];
   // Skills and prompt templates pi lists beside the extension commands: { name, source, sourceInfo: { path, baseDir } }.
   const slashCommands = [];
@@ -64,6 +65,7 @@ export function fakePi() {
     getThinkingLevel: () => "medium",
     appendEntry: (customType, data) =>
       entries.push({ type: "custom", customType, data: JSON.parse(JSON.stringify(data)) }),
+    appendUsage: (record) => usage.push(JSON.parse(JSON.stringify(record))),
   };
   return {
     api,
@@ -73,6 +75,7 @@ export function fakePi() {
     userMessages,
     slashCommands,
     entries,
+    usage,
     activeTools,
     // A preview, which omo sends to compose the next turn's system prompt, reaches
     // only the handlers registered with { previewSafe: true }, as in omo.

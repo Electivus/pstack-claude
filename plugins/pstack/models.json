@@ -30,6 +30,10 @@
   },
   "pi": {
     "fallback": "anthropic",
+    "minimaxFlagship": "MiniMax-M4",
+    "copilotPreferred": {
+      "fable": "claude-fable-5.2"
+    },
     "models": {
       "anthropic": {
         "opus": "anthropic/claude-opus-5-5",
@@ -48,6 +52,30 @@
         "fable": "openai-codex/gpt-6-astra",
         "sonnet": "openai-codex/gpt-6.1-sol",
         "haiku": "openai-codex/gpt-6-luna"
+      },
+      "minimax": {
+        "opus": "minimax/MiniMax-M3",
+        "fable": "minimax/MiniMax-M3",
+        "sonnet": "minimax/MiniMax-M3.1-Flash",
+        "haiku": "minimax/MiniMax-M3.1-Flash"
+      },
+      "minimax-cn": {
+        "opus": "minimax-cn/MiniMax-M3",
+        "fable": "minimax-cn/MiniMax-M3",
+        "sonnet": "minimax-cn/MiniMax-M3.1-Flash",
+        "haiku": "minimax-cn/MiniMax-M3.1-Flash"
+      },
+      "github-copilot": {
+        "opus": "github-copilot/claude-opus-5.5",
+        "fable": "github-copilot/claude-fable-5.1",
+        "sonnet": "github-copilot/claude-sonnet-5.5",
+        "haiku": "github-copilot/claude-haiku-5.5"
+      },
+      "github-copilot-compat": {
+        "opus": "github-copilot-compat/claude-opus-5.5",
+        "fable": "github-copilot-compat/claude-fable-5.1",
+        "sonnet": "github-copilot-compat/claude-sonnet-5.5",
+        "haiku": "github-copilot-compat/claude-haiku-5.5"
       }
     }
   },

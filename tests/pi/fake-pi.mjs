@@ -11,7 +11,8 @@
 // failed assistant message; { toolStart: { name, args, id } } and
 // { toolEnd: "<name>" } or { toolEnd: { name, id } } emit tool_execution_start
 // and tool_execution_end, with toolCallId id (default "t1");
-// { raw } writes stdout verbatim; { stderr },
+// { billed: { text, provider, model, usage } } emits an assistant message_end
+// with those fields; { raw } writes stdout verbatim; { stderr },
 // { sleep: ms }, { exit: code } ends the process at once, { spawn: "<kind>" }
 // starts a sleeping process of a kind in SPAWNS below and logs it as
 // "grandchild" with that kind in `as`, { ignoreSigterm: true },
@@ -95,6 +96,8 @@ const STEPS = {
     const { name, id = "t1" } = typeof end === "string" ? { name: end } : end;
     out({ type: "tool_execution_end", toolCallId: id, toolName: name, result: { content: [] }, isError: false });
   },
+  // An assistant message that carries its model and token counts, as pi's do.
+  billed: ({ text, provider, model, usage }) => out({ type: "message_end", message: assistant([{ type: "text", text }], { provider, model, usage }) }),
   error: (message) => out({ type: "message_end", message: assistant([], { stopReason: "error", errorMessage: message }) }),
   raw: (text) => process.stdout.write(text),
   touch: (file) => writeFileSync(file, "changed\n"),
