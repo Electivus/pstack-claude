@@ -342,9 +342,12 @@ export class AgentRunner {
   // A pi agent limit: line caps the agents this session runs at once. A start or a
   // resume past it is refused before anything is written, so the model waits for
   // a completion notice or stops an agent; a message to a running one still steers it.
+  // A restored agent that has not ended counts too, such as one still running under
+  // the pi process that launched it; a fresh look frees the slot of one that has ended.
   private refuseOverLimit(limit: number | undefined): void {
-    const running = this.locals().length;
-    if (limit !== undefined && running >= limit) {
+    if (limit === undefined) return;
+    const running = [...this.agents.values()].filter((state) => this.refreshRestored(state).kind !== "ended").length;
+    if (running >= limit) {
       throw new Error(`${running} agent${running === 1 ? " is" : "s are"} running, the most the sheet's pi agent limit allows (${limit}). Wait for one to finish, or stop one, before starting another.`);
     }
   }

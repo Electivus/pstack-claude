@@ -4,7 +4,7 @@ This file is the release changelog, with one `## <version> - <title>` entry per 
 
 ## 0.9.199 - Pi can cap how many agents run at once
 
-- A `pi agent limit: N` line in the Pi override sheet caps how many agents one session runs at once. An `agent` call or a resume by `send_message` past the cap is refused with an error that says how many are running, so the model waits for a completion notice or stops one. A message to a running agent still steers it. The cap is checked again just before the launch, with nothing awaited in between, so two starts that both wait on the Orca host cannot both get through. Without the line nothing changes.
+- A `pi agent limit: N` line in the Pi override sheet caps how many agents one session runs at once. An `agent` call or a resume by `send_message` past the cap is refused with an error that says how many are running, so the model waits for a completion notice or stops one. A message to a running agent still steers it. The cap is checked again just before the launch, with nothing awaited in between, so two starts that both wait on the Orca host cannot both get through. An agent that a restore left running under another live pi process with the same session counts toward the cap until its process is gone. Without the line nothing changes.
 
 ## 0.9.198 - Pi's own agents folder adds agent types, with their tools: allowlist applied
 
