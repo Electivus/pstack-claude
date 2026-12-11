@@ -35,6 +35,22 @@ const kill = (pid) => {
 };
 const logged = (dir, name) => (existsSync(join(dir, name)) ? readEntries(join(dir, name)) : []);
 
+// The tab's pi gets the parent's environment, so the launch sees a caller with no Orca variables, which a Rex tab keeps, and with the given ones set.
+function asCaller(vars, start) {
+  const names = [...Object.keys(process.env).filter((name) => name.startsWith("ORCA_")), ...Object.keys(vars)];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  Object.assign(process.env, vars);
+  try {
+    return start();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
 function launch(prompt, { script = {}, env = {}, title = "--a title (a0123456789abcdef)", extraOpts = () => ({}) } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "pstack-rex-")));
   scratch.push(root);
@@ -69,7 +85,7 @@ function launch(prompt, { script = {}, env = {}, title = "--a title (a0123456789
 
 describe("RexChild", () => {
   test("a run opens a window in the parent's session, settles on the reply, ends pi, and closes the block", async () => {
-    const run = launch("count the files", { env: { PSTACK_PROBE: "it's $HOME" } });
+    const run = asCaller({ REX_BLOCK: PARENT }, () => launch("count the files", { env: { PSTACK_PROBE: "it's $HOME" } }));
     const exit = await run.child.exited;
     expect(exit).toEqual({ exitCode: null, settled: true, finalText: "reply to count the files", errorMessage: "", interruption: undefined, stderr: "" });
     const [created] = run.calls("window", "new");

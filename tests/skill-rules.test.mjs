@@ -364,7 +364,7 @@ const rules = [
   },
   {
     source: "#12 an overwritten PR body is restored from its edit history",
-    file: "poteto-mode/SKILL.md",
+    file: "poteto-mode/playbooks/opening-a-pr.md",
     phrase: "To restore an overwritten PR body, read GitHub's `pullRequest.userContentEdits { createdAt diff }`",
   },
   {
