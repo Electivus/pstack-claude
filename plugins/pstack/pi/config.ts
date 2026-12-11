@@ -91,6 +91,9 @@ interface Sheet {
   rexHost: boolean;
   // Caps the agents one session runs at once; a launch past it is refused.
   agentLimit?: number;
+  // Leaves pstack's principle-* skills out of the model's skill listing, since
+  // poteto-mode reads each principle by path; the prompt says where they are.
+  skillsCompact: boolean;
   piModels: Map<string, string>;
 }
 
@@ -125,6 +128,7 @@ export function parseSheet(text: string): Sheet {
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
     rexHost: lines.some((l) => l === "pi agent host: rex"),
     agentLimit: agentLimit(lines),
+    skillsCompact: lines.some((l) => l === "pi skills: compact"),
     piModels,
   };
 }

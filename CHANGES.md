@@ -2,9 +2,13 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.199 - Pi can cap how many agents run at once
+## 0.9.200 - Pi can cap how many agents run at once
 
 - A `pi agent limit: N` line in the Pi override sheet caps how many agents one session runs at once. An `agent` call or a resume by `send_message` past the cap is refused with an error that says how many are running, so the model waits for a completion notice or stops one. A message to a running agent still steers it. The cap is checked again just before the launch, with nothing awaited in between, so two starts that both wait on the Orca host cannot both get through. An agent that a restore left running under another live pi process with the same session counts toward the cap until its process is gone. Without the line nothing changes.
+
+## 0.9.199 - Pi can leave the principle skills out of its skill listing
+
+- A `pi skills: compact` line in the Pi override sheet leaves pstack's 24 `principle-*` skills out of the skill listing in the system prompt, about a third of pstack's listing. A prompt section tells the model where their `SKILL.md` files are, since `poteto-mode` reads each principle by path. A skill leaves the listing only when its file is pstack's own copy, so a user's own `principle-*` skill stays listed, a project or personal skill that replaces a pstack principle of the same name included. Without the line nothing changes. See issue #118 for the Claude Code side of the same budget question.
 
 ## 0.9.198 - Pi's own agents folder adds agent types, with their tools: allowlist applied
 
