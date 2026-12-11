@@ -41,6 +41,8 @@ const identitySchema = Type.Object({
   model: Type.Optional(Type.String()),
   thinking: Type.Optional(Type.String()),
   readonly: Type.Optional(Type.Literal(true)),
+  // The only tools the child gets, from its agent file's `tools:`.
+  tools: Type.Optional(Type.Array(Type.String())),
   // Pi's own rule for a session id (assertValidSessionId): a resume passes it
   // to pi as an argument, so an empty or odd value must not load.
   sessionId: Type.String({ pattern: "^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$" }),
@@ -163,6 +165,7 @@ function childArgs(identity: AgentIdentity, depth: number): string[] {
   // dialog says "unknown".
   args.push("--append-system-prompt", `<active_agent name="${identity.subagentType}" />`);
   args.push(`--${DEPTH_FLAG}`, String(depth + 1));
+  if (identity.tools) args.push("--tools", identity.tools.join(","));
   const excluded = [...(identity.readonly ? ["edit", "write"] : []), ...(depth + 1 >= MAX_SPAWN_DEPTH ? ["agent"] : [])];
   if (excluded.length) args.push("--exclude-tools", excluded.join(","));
   return args;
@@ -286,7 +289,8 @@ export class AgentRunner {
     mkdirSync(sessionDir, { recursive: true });
     const systemPromptFile = def.body ? join(state, "prompts", `${id}.md`) : undefined;
     const orca = sheet?.orcaHost ? orcaSession(projectRoot(ctx.cwd)) : undefined;
-    const host: Host = sheet?.t3Host && t3Session() ? "t3"
+    // T3 Code runs a task with its own tools, so an agent limited to some tools runs where pi takes --tools.
+    const host: Host = sheet?.t3Host && !def.tools && t3Session() ? "t3"
       : sheet?.hcHost && process.env.HC_TERMINAL_ID ? "hc"
       : sheet?.rexHost && rexSession() ? "rex"
       : orca && (await opensTabs(orca)) ? "orca"
@@ -301,6 +305,7 @@ export class AgentRunner {
       model,
       thinking,
       readonly: params.readonly || undefined,
+      tools: def.tools,
       sessionId: randomUUID(),
       sessionDir,
       systemPromptFile,
