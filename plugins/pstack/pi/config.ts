@@ -1,7 +1,6 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Static, Type } from "typebox";
@@ -61,12 +60,17 @@ export function piInvocation({ execPath = process.execPath, argv = process.argv,
 
 // readDepth is called on each use: pi parses extension flags after it loads
 // the extension.
-export function defaultSettings(readDepth: () => number, agentDir = process.env.PI_CODING_AGENT_DIR): Settings {
+// With no agentDir given, the agent directory is Pi's own getAgentDir(), read on
+// each use: --agent-dir sets PI_CODING_AGENT_DIR while Pi starts, which can be
+// after this extension loads, and Pi expands a leading ~ in the variable.
+export function defaultSettings(readDepth: () => number, agentDir?: string): Settings {
   const pluginRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
   return {
     pluginRoot,
     modelsFile: join(pluginRoot, "models.json"),
-    agentDir: agentDir || join(homedir(), ".pi", "agent"),
+    get agentDir() {
+      return agentDir || getAgentDir();
+    },
     pi: piInvocation(),
     get depth() {
       return readDepth();
