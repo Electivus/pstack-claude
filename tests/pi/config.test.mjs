@@ -54,6 +54,14 @@ test("only an exact pi agent tools: off line turns the agent tools off", () => {
   }
 });
 
+test("a pi agent limit: line with a whole number of 1 or more caps the agents, and the last one wins", () => {
+  expect(parseSheet("bug-fix: opus\r\npi agent limit: 3\r\n").agentLimit).toBe(3);
+  expect(parseSheet("pi agent limit: 3\npi agent limit: 12\n").agentLimit).toBe(12);
+  for (const sheet of ["bug-fix: opus\n", "pi agent limit: 0\n", "pi agent limit: -1\n", "pi agent limit: 2.5\n", "pi agent limit: 3 \n", "pi agent limit: three\n", "agent limit: 3\n"]) {
+    expect({ sheet, limit: parseSheet(sheet).agentLimit }).toEqual({ sheet, limit: undefined });
+  }
+});
+
 test("only exact pi agent host: lines turn on the hc and t3 agent hosts, and both can be on", () => {
   expect(parseSheet("bug-fix: opus\r\npi agent host: hc\r\n")).toMatchObject({ hcHost: true, t3Host: false });
   expect(parseSheet("pi agent host: t3\npi agent host: hc\n")).toMatchObject({ hcHost: true, t3Host: true });

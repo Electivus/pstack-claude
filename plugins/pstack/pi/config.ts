@@ -86,7 +86,19 @@ interface Sheet {
   t3Host: boolean;
   orcaHost: boolean;
   rexHost: boolean;
+  // Caps the agents one session runs at once; a launch past it is refused.
+  agentLimit?: number;
   piModels: Map<string, string>;
+}
+
+// The last pi agent limit: line with a whole number of 1 or more wins.
+function agentLimit(lines: string[]): number | undefined {
+  let limit: number | undefined;
+  for (const line of lines) {
+    const m = /^pi agent limit: ([1-9][0-9]*)$/.exec(line);
+    if (m) limit = Number(m[1]);
+  }
+  return limit;
 }
 
 export function parseSheet(text: string): Sheet {
@@ -109,6 +121,7 @@ export function parseSheet(text: string): Sheet {
     t3Host: lines.some((l) => l === "pi agent host: t3"),
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
     rexHost: lines.some((l) => l === "pi agent host: rex"),
+    agentLimit: agentLimit(lines),
     piModels,
   };
 }
