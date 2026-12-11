@@ -276,4 +276,20 @@ describe.skipIf(!hasTmux)("TmuxChild in a real tmux", () => {
     await second.child.exited;
     await waitFor(() => panes(session).length === 1, 8000);
   }, 30_000);
+
+  test("two agents started together still stack in one column beside the parent", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "pstack-tmux-live-")));
+    scratch.push(root);
+    const session = server(root);
+    const runs = [launch("x", { session, script: { hang: true }, title: "one (a1111111111111111)" }), launch("x", { session, script: { hang: true }, title: "two (a2222222222222222)" })];
+    await waitFor(() => runs.every((run) => run.started.length === 1), 8000);
+    await waitFor(() => panes(session).filter(([, of]) => of === session.pane).length === 2, 8000);
+    const [parent, a, b] = panes(session);
+    // One split beside the parent, then one under it: the parent keeps half the width.
+    expect(Number(parent[3])).toBeGreaterThan(90);
+    expect(a[3]).toBe(b[3]);
+    for (const run of runs) run.child.end(GRACE);
+    await Promise.all(runs.map((run) => run.child.exited));
+    await waitFor(() => panes(session).length === 1, 8000);
+  }, 30_000);
 });

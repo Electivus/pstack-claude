@@ -306,6 +306,23 @@ describe("registry", () => {
     expect((await listAgents(resumed, ctx))[0].status).toBe("stopped");
   });
 
+  // tmux can leave a pane's pi it ended unreaped, and a zombie still answers a signal 0 and keeps its start time.
+  test.skipIf(process.platform !== "linux")("a restored tmux agent whose pi is an unreaped zombie is stopped, not kept as an orphan", async () => {
+    const { w, pi, ctx } = setup({ script: { default: [{ sleep: 30000 }] } });
+    await pi.call("agent", { description: "terminal", prompt: "x", run_in_background: true }, ctx);
+    await w.until("invocation");
+    // sleep 30 never reaps the child that sh started before exec'ing it.
+    const holder = w.spawn("sh", ["-c", "sleep 0 & echo $!; exec sleep 30"], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    const zombie = Number((await new Promise((resolve) => holder.stdout.once("data", resolve))).toString());
+    await waitFor(() => fs.readFileSync(`/proc/${zombie}/stat`, "utf8").split(") ")[1]?.startsWith("Z"));
+    const gone = w.spawn("sleep", ["0.1"]);
+    await exitOf(gone);
+
+    const resumed = await restore(w, pi.entries.map((e) => agentEntry(recordWith(e.data, { host: "tmux", pid: zombie, pidStart: startOf(zombie), parentPid: gone.pid }))));
+    expect((await listAgents(resumed, ctx))[0].status).toBe("stopped");
+    expect(alive(zombie)).toBe(true);
+  });
+
   for (const host of ["hc", "orca"]) test(`a restored ${host} agent whose launching pi's pid now belongs to another process is stopped, and its terminal's program is ended`, async () => {
     const { w, pi, ctx } = setup({ script: { default: [{ sleep: 30000 }] } });
     await pi.call("agent", { description: "terminal", prompt: "x", run_in_background: true }, ctx);

@@ -13,7 +13,7 @@ import { HcChild, pidOfTerminal } from "./hc-child.ts";
 import { OrcaChild, opensTabs, orcaSession } from "./orca-child.ts";
 import { systemPromptOf } from "./poteto-agent.ts";
 import { RexChild, rexSession } from "./rex-child.ts";
-import { TmuxChild, tmuxSession } from "./tmux-child.ts";
+import { running, TmuxChild, tmuxSession } from "./tmux-child.ts";
 import { t3Brief, T3_ENV_REMOVED, T3Child, t3Host, t3Session, type T3Task } from "./t3-child.ts";
 import { loadAgentTypes } from "./agent-files.ts";
 import { checkEffort, DEPTH_FLAG, GENERAL_PURPOSE, InvalidValueError, projectRoot, PSTACK_STATE_DIR, readSheet, resolveModel, type Settings } from "./config.ts";
@@ -204,10 +204,11 @@ interface HostPolicy {
 
 // A process host's run is the process the record names by pid and start time. An
 // hc record written before its pid takes both from hc, in identifyByTerminalName.
-function processPolicy(launcherHolds: (processParentPid: number, record: RunningRecord) => boolean): HostPolicy {
+// isRunning tells a live process from one that has ended, where a signal 0 cannot.
+function processPolicy(launcherHolds: (processParentPid: number, record: RunningRecord) => boolean, isRunning: (pid: number) => boolean = alive): HostPolicy {
   const fate = (record: RunningRecord): Fate => {
     const { pid, pidStart, parentPid } = record;
-    if (pid === undefined || !alive(pid)) return "gone";
+    if (pid === undefined || !isRunning(pid)) return "gone";
     const info = inspect(pid);
     if (info && pidStart !== undefined && info.start !== pidStart) return "gone";
     // With no word from the system, two live pids keep the record: calling a
@@ -230,12 +231,15 @@ function processPolicy(launcherHolds: (processParentPid: number, record: Running
 
 const processHost = processPolicy((processParentPid, { parentPid }) => processParentPid === parentPid);
 // A terminal's program is a child of its terminal server (herdr-core, Orca, Rex, tmux), not of the pi that launched it.
-const terminalHost = processPolicy((_, { parentPid, parentStart }) => {
+const terminalHolds = (_: number, { parentPid, parentStart }: RunningRecord): boolean => {
   // A launcher the system will not describe falls back to the alive check, as one with no recorded start does.
   const launcher = parentStart === undefined ? undefined : inspect(parentPid);
   return launcher ? launcher.start === parentStart : alive(parentPid);
-});
-const hosts: Record<Host, HostPolicy> = { rpc: processHost, hc: terminalHost, orca: terminalHost, rex: terminalHost, tmux: terminalHost, t3: t3Host };
+};
+const terminalHost = processPolicy(terminalHolds);
+// tmux can leave a pane's pi unreaped after it ends, and a zombie still answers a signal 0.
+const tmuxHost = processPolicy(terminalHolds, running);
+const hosts: Record<Host, HostPolicy> = { rpc: processHost, hc: terminalHost, orca: terminalHost, rex: terminalHost, tmux: tmuxHost, t3: t3Host };
 const hostOf = (record: RunningRecord): HostPolicy => hosts[record.host ?? "rpc"];
 
 const now = () => new Date().toISOString();

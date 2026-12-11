@@ -62,6 +62,23 @@ export function running(pid: number): boolean {
   return state !== "Z";
 }
 
+// Agents that start together would each read the parent's panes before any of them is
+// tagged, and each split the parent beside it. Finding the target, splitting, and
+// tagging run one at a time per server and parent pane, so the next agent sees the last.
+const opening = new Map<string, Promise<void>>();
+function oneAtATime<T>(key: string, step: () => Promise<T>): Promise<T> {
+  const result = (opening.get(key) ?? Promise.resolve()).then(step);
+  const done = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  opening.set(key, done);
+  void done.then(() => {
+    if (opening.get(key) === done) opening.delete(key);
+  });
+  return result;
+}
+
 export interface TmuxOptions {
   session: TmuxSession;
   title: string;
@@ -164,35 +181,38 @@ export class TmuxChild {
   private async open(argv: string[], opts: TmuxOptions): Promise<number> {
     writeLaunchScript(this.files, opts.cwd, argv);
     const parent = this.session.pane;
-    const panes = await this.exec(["list-panes", "-t", parent, "-F", `#{pane_id} #{${AGENT_OF}}`]);
-    const { target, beside } = splitTarget(panes, parent);
-    // -d leaves the focus on the pane the person is in.
-    const created = await this.exec([
-      "split-window",
-      "-d",
-      beside ? "-h" : "-v",
-      ...(beside ? ["-l", "50%"] : []),
-      "-t",
-      target,
-      "-c",
-      opts.cwd,
-      "-P",
-      "-F",
-      "#{pane_id} #{pane_pid}",
-      "--",
-      "sh",
-      this.files.script,
-    ]);
-    const [pane, pid] = created.trim().split(" ");
-    const processId = Number.parseInt(pid, 10);
-    if (!/^%\d+$/.test(pane ?? "") || !processId) throw new Error(`tmux split-window answered: ${created.trim().slice(0, 300)}`);
-    // Kept as soon as each is known, so a failure from here on still closes the pane and a stop still reaches pi.
-    this.pane = pane;
-    this.terminalPid = processId;
-    opts.onStart(processId);
-    if (this.ending) this.stop(opts.graceMs);
-    // The mark, the title and the even column are for the person watching; a run never fails on them.
-    await this.exec(["set-option", "-p", "-t", pane, AGENT_OF, parent]).catch(() => undefined);
+    const { pane, processId, beside } = await oneAtATime(`${this.session.socket}\n${parent}`, async () => {
+      const panes = await this.exec(["list-panes", "-t", parent, "-F", `#{pane_id} #{${AGENT_OF}}`]);
+      const { target, beside } = splitTarget(panes, parent);
+      // -d leaves the focus on the pane the person is in.
+      const created = await this.exec([
+        "split-window",
+        "-d",
+        beside ? "-h" : "-v",
+        ...(beside ? ["-l", "50%"] : []),
+        "-t",
+        target,
+        "-c",
+        opts.cwd,
+        "-P",
+        "-F",
+        "#{pane_id} #{pane_pid}",
+        "--",
+        "sh",
+        this.files.script,
+      ]);
+      const [pane, pid] = created.trim().split(" ");
+      const processId = Number.parseInt(pid, 10);
+      if (!/^%\d+$/.test(pane ?? "") || !processId) throw new Error(`tmux split-window answered: ${created.trim().slice(0, 300)}`);
+      // Kept as soon as each is known, so a failure from here on still closes the pane and a stop still reaches pi.
+      this.pane = pane;
+      this.terminalPid = processId;
+      opts.onStart(processId);
+      if (this.ending) this.stop(opts.graceMs);
+      // The mark, the title and the even column are for the person watching; a run never fails on them.
+      await this.exec(["set-option", "-p", "-t", pane, AGENT_OF, parent]).catch(() => undefined);
+      return { pane, processId, beside };
+    });
     await this.exec(["select-pane", "-t", pane, "-T", opts.title]).catch(() => undefined);
     if (!beside) await this.exec(["select-layout", "-E", "-t", pane]).catch(() => undefined);
     return processId;
