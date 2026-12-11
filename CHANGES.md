@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.198 - Pi's own agents folder adds agent types, with their tools: allowlist applied
+
+On Pi, a `.md` file in Pi's own `agents` folder in the Pi agent directory now adds an agent type, as a file in `pstack-agents` does, so one file serves pstack, other subagent extensions such as `@tintinweb/pi-subagents`, and the `permission:` policy of `@gotgenes/pi-permission-system`, which reads only that folder. The extension had skipped the folder since 0.9.x because its files carry `tools:` allowlists that pstack did not apply. It now applies them: a comma-separated or YAML list of Pi tool names in `tools:` becomes the child's `--tools`, and such an agent never runs on the T3 Code host, which cannot limit its tools. Pi's `--tools` keeps every MCP tool unless one of its entries starts with `mcp__`, so a list that names no MCP tool gets an `mcp__` entry, which names no tool and keeps out the MCP tools the list does not name. A list of `+name` and `-name` entries only changes Pi's defaults and is passed as written. A file without `tools:` keeps every tool. A file of the same name in `pstack-agents` still wins, and its `tools:` field, which names Claude Code tools, is still ignored. The project's `.pi/agents` folder is not read.
+
 ## 0.9.197 - ask_user_question leaves a Pi session that has no UI
 
 On Pi, `ask_user_question` now leaves the session's active tools when the session starts without an interactive UI (print or JSON mode) or as a child agent, where every call could only fail. Before, the tool stayed declared there and a call returned an error, so the model spent a turn on it before asking in plain text. A call that still arrives keeps the same error. This follows `rpiv-ask-user-question`, which also leaves its tool out where no one can answer.

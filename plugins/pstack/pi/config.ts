@@ -17,9 +17,12 @@ export const DEPTH_FLAG = "pstack-depth";
 // audit scans it by this name, so a rename must reach that script too.
 export const PSTACK_STATE_DIR = "pstack";
 // Under agentDir, beside the pstack-models.md sheet, holds the user's agent
-// files. Not Pi's `agents`, which other subagent extensions read with their
-// own frontmatter.
+// files.
 export const USER_AGENTS_DIR = "pstack-agents";
+// Pi's own agents folder under agentDir, which other subagent extensions and
+// @gotgenes/pi-permission-system read. Its files name Pi tools in `tools:`,
+// and the extension runs such an agent with only those tools.
+export const PI_AGENTS_DIR = "agents";
 
 export interface Settings {
   pluginRoot: string;
@@ -213,6 +216,8 @@ export interface AgentDefinition {
   body: string;
   model?: string;
   effort?: string;
+  // The only tools the child gets, from a Pi agents-folder file's `tools:`.
+  tools?: string[];
 }
 
 // The agent tool's effort parameter: one of models.json's levels.
