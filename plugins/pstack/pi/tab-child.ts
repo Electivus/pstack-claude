@@ -130,10 +130,10 @@ function readText(file: string): string {
   }
 }
 
-export async function waitProcessExit(getPid: () => number | undefined): Promise<void> {
+export async function waitProcessExit(getPid: () => number | undefined, running: (pid: number) => boolean = alive): Promise<void> {
   for (;;) {
     const pid = getPid();
-    if (pid === undefined || !alive(pid)) return;
+    if (pid === undefined || !running(pid)) return;
     await sleep(CLOSE_POLL_MS);
   }
 }
@@ -151,7 +151,10 @@ export async function driveTabRun(opts: {
   screen: () => Promise<string>;
   close: () => Promise<void>;
   formatError: (e: unknown) => string;
+  // Whether the terminal's process still runs, where the host needs more than a signal 0 to tell.
+  running?: (pid: number) => boolean;
 }): Promise<ChildExit> {
+  const running = opts.running ?? alive;
   const written = () => {
     const file = opts.transcript();
     return file ? jsonLines(readFileSync(file).subarray(opts.from).toString("utf8")) : [];
@@ -161,9 +164,9 @@ export async function driveTabRun(opts: {
     let run: Pick<ChildExit, "interruption"> | undefined;
     // Pi writes a failed reply before the context edit that drops it for a retry.
     let seen = -1;
-    while (!run && alive(pid)) {
+    while (!run && running(pid)) {
       await sleep(SETTLE_POLL_MS);
-      if (!alive(pid)) break;
+      if (!running(pid)) break;
       const entries = written();
       if (entries.some(userMessage)) opts.onBegin();
       const ready = settledRun(entries, opts.getSteers(), opts.host);

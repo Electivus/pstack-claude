@@ -13,6 +13,7 @@ import { HcChild, pidOfTerminal } from "./hc-child.ts";
 import { OrcaChild, opensTabs, orcaSession } from "./orca-child.ts";
 import { systemPromptOf } from "./poteto-agent.ts";
 import { RexChild, rexSession } from "./rex-child.ts";
+import { running, TmuxChild, tmuxSession } from "./tmux-child.ts";
 import { t3Brief, T3_ENV_REMOVED, T3Child, t3Host, t3Session, type T3Task } from "./t3-child.ts";
 import { loadAgentTypes } from "./agent-files.ts";
 import { checkEffort, DEPTH_FLAG, GENERAL_PURPOSE, InvalidValueError, projectRoot, PSTACK_STATE_DIR, readSheet, resolveModel, type Settings } from "./config.ts";
@@ -29,7 +30,7 @@ const PARENT_SESSION_ENV = "PI_SUBAGENT_PARENT_SESSION";
 const endedStatus = Type.Union([Type.Literal("completed"), Type.Literal("failed"), Type.Literal("stopped")]);
 type EndedStatus = Static<typeof endedStatus>;
 // Absent on a record an earlier version wrote; such an agent runs as an RPC child.
-const hostSchema = Type.Union([Type.Literal("rpc"), Type.Literal("hc"), Type.Literal("t3"), Type.Literal("orca"), Type.Literal("rex")]);
+const hostSchema = Type.Union([Type.Literal("rpc"), Type.Literal("hc"), Type.Literal("t3"), Type.Literal("orca"), Type.Literal("rex"), Type.Literal("tmux")]);
 type Host = Static<typeof hostSchema>;
 
 // Fixed when the agent starts and reused by every launch of it, so a resume
@@ -220,10 +221,11 @@ interface HostPolicy {
 
 // A process host's run is the process the record names by pid and start time. An
 // hc record written before its pid takes both from hc, in identifyByTerminalName.
-function processPolicy(launcherHolds: (processParentPid: number, record: RunningRecord) => boolean): HostPolicy {
+// isRunning tells a live process from one that has ended, where a signal 0 cannot.
+function processPolicy(launcherHolds: (processParentPid: number, record: RunningRecord) => boolean, isRunning: (pid: number) => boolean = alive): HostPolicy {
   const fate = (record: RunningRecord): Fate => {
     const { pid, pidStart, parentPid } = record;
-    if (pid === undefined || !alive(pid)) return "gone";
+    if (pid === undefined || !isRunning(pid)) return "gone";
     const info = inspect(pid);
     if (info && pidStart !== undefined && info.start !== pidStart) return "gone";
     // With no word from the system, two live pids keep the record: calling a
@@ -245,13 +247,16 @@ function processPolicy(launcherHolds: (processParentPid: number, record: Running
 }
 
 const processHost = processPolicy((processParentPid, { parentPid }) => processParentPid === parentPid);
-// A terminal's program is a child of its terminal server (herdr-core, Orca, Rex), not of the pi that launched it.
-const terminalHost = processPolicy((_, { parentPid, parentStart }) => {
+// A terminal's program is a child of its terminal server (herdr-core, Orca, Rex, tmux), not of the pi that launched it.
+const terminalHolds = (_: number, { parentPid, parentStart }: RunningRecord): boolean => {
   // A launcher the system will not describe falls back to the alive check, as one with no recorded start does.
   const launcher = parentStart === undefined ? undefined : inspect(parentPid);
   return launcher ? launcher.start === parentStart : alive(parentPid);
-});
-const hosts: Record<Host, HostPolicy> = { rpc: processHost, hc: terminalHost, orca: terminalHost, rex: terminalHost, t3: t3Host };
+};
+const terminalHost = processPolicy(terminalHolds);
+// tmux can leave a pane's pi unreaped after it ends, and a zombie still answers a signal 0.
+const tmuxHost = processPolicy(terminalHolds, running);
+const hosts: Record<Host, HostPolicy> = { rpc: processHost, hc: terminalHost, orca: terminalHost, rex: terminalHost, tmux: tmuxHost, t3: t3Host };
 const hostOf = (record: RunningRecord): HostPolicy => hosts[record.host ?? "rpc"];
 
 const now = () => new Date().toISOString();
@@ -311,6 +316,7 @@ export class AgentRunner {
       : sheet?.hcHost && process.env.HC_TERMINAL_ID ? "hc"
       : sheet?.rexHost && rexSession() ? "rex"
       : orca && (await opensTabs(orca)) ? "orca"
+      : sheet?.tmuxHost && tmuxSession() ? "tmux"
       : "rpc";
     const isolated = params.isolation === "worktree";
     const hostIsolates = isolated && (host === "t3" || host === "orca");
@@ -354,7 +360,7 @@ export class AgentRunner {
 
   private launch(identity: AgentIdentity, prompt: string, background: boolean): RunningRecord {
     if (this.closed) throw new Error("This session is shutting down; no agent can start.");
-    if ((identity.host === "hc" || identity.host === "orca" || identity.host === "rex") && !prompt.trim()) throw new Error("The prompt is empty once trimmed, so the agent would have no task; send the task as text.");
+    if ((identity.host === "hc" || identity.host === "orca" || identity.host === "rex" || identity.host === "tmux") && !prompt.trim()) throw new Error("The prompt is empty once trimmed, so the agent would have no task; send the task as text.");
     let created: Worktree | undefined;
     let spawned: ReturnType<AgentRunner["spawnChild"]>;
     try {
@@ -407,7 +413,7 @@ export class AgentRunner {
     }
     // An interactive pi asks whether to trust the project before it reports any status; the parent already decided.
     const interactiveArgs = [...base, ...flags, this.projectTrusted ? "--approve" : "--no-approve"];
-    // A terminal agent's session is a Pi session file, so outside herdr-core, Orca or Rex an RPC child resumes it.
+    // A terminal agent's session is a Pi session file, so outside herdr-core, Orca, Rex or tmux an RPC child resumes it.
     if (host === "hc" && process.env.HC_TERMINAL_ID) {
       const child = new HcChild(identity.id, command, interactiveArgs, {
         cwd: identity.cwd,
@@ -432,6 +438,20 @@ export class AgentRunner {
         onStart: (pid) => this.track(identity.id, { pid, pidStart: inspect(pid)?.start }),
       }, prompt);
       return { child, host: "rex" };
+    }
+    const tmux = host === "tmux" ? tmuxSession() : undefined;
+    if (tmux) {
+      const child = new TmuxChild(command, interactiveArgs, {
+        session: tmux,
+        title: `${identity.description} (${identity.id})`,
+        cwd: identity.cwd,
+        env: { ...env, PI_CODING_AGENT_DIR: this.settings.agentDir },
+        files: join(identity.sessionDir, identity.id),
+        graceMs: this.settings.killGraceMs,
+        transcript: () => sessionFile(identity),
+        onStart: (pid) => this.track(identity.id, { pid, pidStart: inspect(pid)?.start }),
+      }, prompt);
+      return { child, host: "tmux" };
     }
     const orca = host === "orca" ? orcaSession(identity.worktree?.repo ?? projectRoot(identity.cwd)) : undefined;
     const workspace = identity.hostWorktree?.id;
