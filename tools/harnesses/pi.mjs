@@ -6,9 +6,22 @@ const PI_PACKAGE = { skills: SKILLS, extensions: `${PLUGIN}/pi/index.ts` };
 // The pstack Pi extension resolves each Claude alias a skill names through the
 // table of the session's provider, or the fallback table on any other provider,
 // so every table maps exactly the available aliases to that provider's models.
+const PI_KEYS = ["fallback", "models", "minimaxFlagship", "copilotPreferred"];
+const COPILOT_PROVIDERS = ["github-copilot", "github-copilot-compat"];
+
 function checkPiModels(pi, { raw, fail, isObject }) {
   for (const key of Object.keys(pi)) {
-    if (key !== "fallback" && key !== "models") fail(`pi names "${key}"; its keys are "fallback" and "models"`);
+    if (!PI_KEYS.includes(key)) fail(`pi names "${key}"; its keys are "fallback", "models", "minimaxFlagship" and "copilotPreferred"`);
+  }
+  if (pi.copilotPreferred !== undefined) {
+    if (!isObject(pi.copilotPreferred)) fail("pi.copilotPreferred must be an object");
+    for (const [alias, id] of Object.entries(pi.copilotPreferred)) {
+      if (!raw.available.includes(alias)) fail(`pi.copilotPreferred names "${alias}", which is not in available`);
+      if (typeof id !== "string" || !/^[^/\s]+$/.test(id)) fail(`pi.copilotPreferred "${alias}" must be a bare Copilot model ID`);
+    }
+  }
+  if (pi.minimaxFlagship !== undefined && (typeof pi.minimaxFlagship !== "string" || !/^[^/\s]+$/.test(pi.minimaxFlagship))) {
+    fail("pi.minimaxFlagship must be a bare MiniMax model ID");
   }
   if (!isObject(pi.models)) fail('pi needs a "models" object');
   if (!Object.hasOwn(pi.models, pi.fallback)) fail(`pi.fallback "${pi.fallback}" is not a provider in pi.models`);
@@ -28,7 +41,9 @@ function checkPiModels(pi, { raw, fail, isObject }) {
 }
 
 export function piModelNamesSection(models) {
-  const { fallback, models: tables } = models.pi;
+  const { fallback, minimaxFlagship, copilotPreferred, models: tables } = models.pi;
+  const copilot = COPILOT_PROVIDERS.filter((p) => Object.hasOwn(tables, p));
+  const preferred = Object.entries(copilotPreferred ?? {}).map(([alias, id]) => `${code(id)} for ${code(alias)}`);
   const columns = Object.keys(tables);
   const table =
     `| Alias | ${columns.map(code).join(" | ")} |\n| --- |${" --- |".repeat(columns.length)}\n` +
@@ -41,6 +56,14 @@ export function piModelNamesSection(models) {
     `\n\nOn the two OpenAI providers, Pi first looks for the Codex default (${code(models.codex.default)} for ${code(models.tiers.default)}), ` +
     `worker (${code(models.codex.worker)} for ${code(models.tiers.worker)}), or strongest model (${code(models.codex.strongest)} for ${code(models.tiers.strongest)}) ` +
     "in the session's model registry. When that model is absent, Pi uses the ID in the table." +
+    (minimaxFlagship ? ` For the strongest alias (${code(models.tiers.strongest)}), both MiniMax providers use ${code(minimaxFlagship)} when the session's model registry lists it, and the ID in the table otherwise.` : "") +
+    (copilot.length
+      ? `\n\nA session on GitHub Copilot gets the Claude models of its Copilot plan, with the dotted IDs of Pi's Copilot catalog. ` +
+        "The `github-copilot-compat` provider of the `pi-github-copilot-compat` extension has a table with the same IDs under its own provider name, " +
+        "because that extension lists the account's Chat Completions models by those IDs." +
+        (preferred.length ? ` Both Copilot providers first look for ${preferred.join(", ")} in the session's model registry, and use the ID in the table when it is absent, as with a Pi whose catalog predates it.` : "") +
+        " A model that the Copilot plan or the organization's model policy turns off fails at the call, and a `pi models:` line points the alias elsewhere."
+      : "") +
     "\n\nPi warns that Anthropic bills Claude used through Pi per token, as extra usage, even on a Claude subscription. " +
     "Pi shows that warning only in interactive mode, never for the `pi --mode rpc` children the `agent` tool runs.\n\n" +
     "A `pi models: opus=<provider/id>, sonnet=<provider/id>` line in the Pi override sheet points each alias " +

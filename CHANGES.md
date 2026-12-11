@@ -2,6 +2,14 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.201 - Copilot model names on Pi, subagent cost in the Pi footer, and upstream 0.9.185
+
+On Pi, a session signed in to GitHub Copilot now resolves `opus`, `fable`, `sonnet` and `haiku` to the Claude models of the Copilot plan (`github-copilot/claude-opus-5.5`, `claude-fable-5.2`, `claude-sonnet-5.5` and `claude-haiku-5.5`; `fable` uses `claude-fable-5.1` when the session's model registry has no 5.2, as on Pi 1.5.1), and the same IDs under `github-copilot-compat` for the [`pi-github-copilot-compat`](https://github.com/Electivus/pi-github-copilot-compat) extension. Before, both providers fell back to the `anthropic` table, so an `agent` call without Anthropic credentials failed with `No API key found for anthropic` unless the override sheet had a `pi models:` line. The catalog test checks the `github-copilot-compat` table against Pi's built-in Copilot catalog, since that extension builds its list from the account's live catalog.
+
+When an RPC agent's run ends, the extension now sums its assistant messages' token counts and cost per model and adds them to the parent session with `pi.appendUsage`, which Pi added in 1.8.0. The parent's footer cost, session stats and `/session` breakdown then include what `arena`, `interrogate` and other fan-outs spend. On an older Pi nothing is recorded. Agents on the hc, T3 Code, Orca and Rex hosts, and the agents a child starts, are not counted yet.
+
+This release also merges [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) from `83e5ca3` (0.9.184) to `57e5f8d` (0.9.185), 5 commits: MiniMax family names on Pi, with `MiniMax-M4` for `fable` when the session's registry lists it ([#742](https://github.com/michael-denyer/pstack-claude/pull/742)), an active Codex goal counted as a wake-up ([#745](https://github.com/michael-denyer/pstack-claude/pull/745), [#746](https://github.com/michael-denyer/pstack-claude/pull/746)), and `statechart`'s Lean runner killing its process group on abort ([#743](https://github.com/michael-denyer/pstack-claude/pull/743), [#744](https://github.com/michael-denyer/pstack-claude/pull/744)). The fork keeps its own version numbers and leaves out upstream's `changes/` fragment.
+
 ## 0.9.200 - Pi finds its agent directory as Pi does, and shows pstack's release notes after an update
 
 - On Pi, the extension finds the agent directory with Pi's own `getAgentDir()` on each use, so a `--agent-dir` flag and a `PI_CODING_AGENT_DIR` that starts with `~` both reach the sheet, agent state, and user agent files.
