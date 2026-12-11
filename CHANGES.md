@@ -2,11 +2,17 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.196 - Pi finds its agent directory as Pi does, and shows pstack's release notes after an update
+## 0.9.198 - The extension tests load Pi 1.9.1
 
-- On Pi, the extension finds the agent directory with Pi's own `getAgentDir()` on each use, so a `--agent-dir` flag and a `PI_CODING_AGENT_DIR` that starts with `~` both reach the sheet, agent state, and user agent files.
-- Pi shows pstack's release notes after an update: `package.json` points `pi.changelogPath` at `CHANGES.md`, and the package check requires it.
-- The Pi mapping names a `todo` tool, such as `@juicesharp/rpiv-todo`'s, for the todolist, and a `web_search` tool, such as `pi-web-access`'s, for web search, with the old fallbacks kept. Its `@gotgenes/pi-permission-system` notes now cover auto-approve for a session without a UI and the heartbeat directory that `PI_CODING_AGENT_SESSION_DIR` moves.
+The copy of Pi that the extension tests load moves from 1.8.0 to 1.9.1, the latest release. `plugins/package.json` pins `@earendil-works/pi-coding-agent@1.9.1`, and `plugins/bun.lock` follows. The CI comment in the `pi-types` job says that copy is the latest release and the global install is the oldest one the port supports, 1.5.1, which does not change. Run locally on Linux with Bun 1.4.4: the extension typechecks against both 1.9.1 and 1.5.1, the catalog, runtime and slash checks pass against each with `PSTACK_PI_REQUIRE_CATALOG=1` and `PSTACK_PI_REQUIRE_RUNTIME=1`, and `bun test tests/pi/` and `bun test tests/*.test.mjs` pass except for two tests that need a non-root user (a `chmod 000` file stays readable to root) and two Orca tests that ran past the 5-second timeout on a slow machine and pass with `--timeout 30000`.
+
+## 0.9.197 - ask_user_question leaves a Pi session that has no UI
+
+On Pi, `ask_user_question` now leaves the session's active tools when the session starts without an interactive UI (print or JSON mode) or as a child agent, where every call could only fail. Before, the tool stayed declared there and a call returned an error, so the model spent a turn on it before asking in plain text. A call that still arrives keeps the same error. This follows `rpiv-ask-user-question`, which also leaves its tool out where no one can answer.
+
+## 0.9.196 - On Pi, a T3 agent restored a second time does not send its launch again
+
+On Pi with `pi agent host: t3`, a restored session finds the task of a launch or a resume that T3 Code had not answered by sending it again with the saved request id, and since 0.9.191 it keeps the task that the repeat named, so later looks repeat only the cancel. It kept that task in memory, so while T3 Code refused the cancel, a session restored a second time sent the launch or the resume once more ([#113](https://github.com/Electivus/pstack-claude/issues/113)). T3 Code replays a request id it has seen under the same MCP token, but under a new token the repeat is a new message, so each restore could put another notice in the agent's thread. The next look at the agent now writes the found task to the agent's record, and a later restore reads it there and repeats only the cancel. A look writes it, not the reap, because a reap can end after the session has been replaced. The record keeps the found task's thread apart from the agent's own thread, since a repeated first launch may have started a thread that holds only pstack's notice, and a message to the agent must not resume there. A session restored before any look has written the task still sends once more. Two new tests restore a session twice against the fake T3 Code server, one for a resume and one for a first launch, and expect one repeat across both restores. Both failed before the fix. No live T3 Code session was run.
 
 ## 0.9.195 - On Pi, an agent that a restore or the session's end stops sends one notice
 
