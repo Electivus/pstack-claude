@@ -68,6 +68,18 @@ describe("ask_user_question", () => {
     expect(result.details.answers).toEqual([{ question: "Which store?", answer: "Same, Same" }]);
   });
 
+  test("a session without a UI, and a child agent, leave ask_user_question out of the active tools", async () => {
+    const started = async (settings, ctx) => {
+      const { pi, ctx: session } = setup({ settings, ctx });
+      await pi.emit("session_start", { reason: "startup" }, session);
+      return pi.activeTools.includes("ask_user_question");
+    };
+    expect(await started({}, { hasUI: true, mode: "tui" })).toBe(true);
+    expect(await started({}, { hasUI: false, mode: "tui" })).toBe(false);
+    expect(await started({}, { hasUI: true, mode: "print" })).toBe(false);
+    expect(await started({ depth: 1 }, { hasUI: true, mode: "rpc" })).toBe(false);
+  });
+
   test("without a UI it fails and tells the model to ask in plain text", async () => {
     const ui = scriptedUi([]);
     const { pi, ctx } = setup({ ctx: { hasUI: false, ui } });
