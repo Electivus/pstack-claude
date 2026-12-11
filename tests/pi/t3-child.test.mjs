@@ -1138,6 +1138,63 @@ describe("the pi agent host: t3 sheet line", () => {
     expect(calls.map((c) => c.name).filter((name) => name !== "task_status")).toEqual(["delegate_task", "task_cancel", "task_cancel", "task_cancel", "task_cancel"]);
   });
 
+  // Entries as a new process reads them from the session file: copies, which share no object with the session that wrote them.
+  const fromFile = (...sessions) => JSON.parse(JSON.stringify(sessions.flatMap((s) => s.entries)));
+
+  test("a T3 agent restored a second time while T3 Code refuses the cancel repeats only the cancel, since a look recorded the task that the first restore's repeated resume found", async () => {
+    let sends = 0;
+    const { calls } = fakeT3({
+      ...completing(),
+      t3_thread_send: () => (++sends === 1 ? never() : reply({ threadId: "thread-1", taskId: "task-2", runId: "run-2", delivery: "started" })),
+      task_cancel: () => failure("Child runtime mode full-access is broader than parent mode approval-required."),
+      task_status: ({ taskId }) => reply({ status: taskId === "task-2" ? "running" : "completed", summary: "the answer" }),
+    });
+    const { w, pi, ctx } = setup(t3Sheet);
+    await pi.call("agent", { description: "probe", prompt: "first" }, ctx);
+    await pi.call("send_message", { to: "probe", message: "more" }, ctx);
+    await waitFor(() => sends === 1);
+    const cancels = () => calls.filter((c) => c.name === "task_status" && c.args.taskId === "task-2").length;
+
+    const first = await restore(w, fromFile(pi));
+    await waitFor(() => cancels() === 1);
+    // The look after the reap records what it found.
+    await waitFor(async () => (await listAgents(first, ctx), first.entries.length > 0));
+    expect((await listAgents(first, ctx))[0].status).toBe("running");
+    expect(first.entries.at(-1).data).toMatchObject({ status: "running", t3Found: { taskId: "task-2", threadId: "thread-1" } });
+    await waitFor(() => cancels() === 2);
+
+    const second = await restore(w, fromFile(pi, first));
+    await waitFor(() => cancels() === 3);
+    expect((await listAgents(second, ctx))[0].status).toBe("running");
+    expect(sends).toBe(2);
+    expect(calls.filter((c) => c.name === "task_cancel").map((c) => c.args.taskId)).toEqual(["task-2", "task-2", "task-2"]);
+  });
+
+  test("a T3 agent restored a second time while T3 Code refuses the cancel sends its first launch no more, and the found thread does not become the agent's", async () => {
+    const { calls } = fakeT3({
+      delegate_task: () => reply(delegated),
+      task_cancel: () => failure("Child runtime mode full-access is broader than parent mode approval-required."),
+      task_status: () => reply({ status: "running", summary: null }),
+    });
+    const { w, pi, ctx } = setup();
+    await pi.call("agent", { description: "in t3", prompt: "x" }, ctx);
+    const record = recordWith(pi.entries[0].data, { agent: { host: "t3" }, status: "running", host: "t3", t3RequestId: "request-1", pid: undefined });
+    const cancels = () => calls.filter((c) => c.name === "task_status").length;
+
+    const first = await restore(w, [agentEntry(record)]);
+    await waitFor(() => cancels() === 1);
+    await waitFor(async () => (await listAgents(first, ctx), first.entries.length > 0));
+    const learned = first.entries.at(-1).data;
+    expect(learned).toMatchObject({ status: "running", t3Found: { taskId: "task-1", threadId: "thread-1" } });
+    expect(learned.agent.t3ThreadId).toBeUndefined();
+    await waitFor(() => cancels() === 2);
+
+    const second = await restore(w, JSON.parse(JSON.stringify([agentEntry(record), ...first.entries])));
+    await waitFor(() => cancels() === 3);
+    expect((await listAgents(second, ctx))[0].status).toBe("running");
+    expect(calls.map((c) => c.name).filter((name) => name !== "task_status")).toEqual(["delegate_task", "task_cancel", "task_cancel", "task_cancel"]);
+  });
+
   test("a restored T3 agent whose first launch T3 Code had not answered stays unavailable while the repeated launch fails, and the next look tries again", async () => {
     let refuse = true;
     const { calls } = fakeT3({
