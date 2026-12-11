@@ -68,6 +68,7 @@ The Live column records the end-to-end run on real Pi with `PSTACK_PI_LIVE=1` (`
 | S07a | Frontmatter `user-invocable: false` | Pi ignores it, so the 24 `principle-*` skills appear in `/skill:` completion | difference | Menu visibility only. The model still loads each principle skill by name, as on Claude Code. | n/a |
 | S07b | Frontmatter `paths:` auto-load | The extension notes the skill on the first matching file read or edit | extension | `the first matching file gets a one-line note naming the skill, once per session` | n/a |
 | S07c | Frontmatter `disable-model-invocation` | Honored by Pi; no pstack skill sets it | native | Pi docs/skills.md | n/a |
+| S07d | Skill listing budget, and `skillOverrides` set to `"name-only"` for the 24 `principle-*` skills (issue #118) | A `pi skills: compact` line in the override sheet drops pstack's `principle-*` skills from the listing Pi builds, and a prompt section names the folder where each one's `SKILL.md` is. Without the line every skill stays listed | extension | `pi skills: compact leaves pstack's principle-* skills out of the listing and says where they are` | n/a |
 | C01 | `gh` | Same CLI through `bash` | native | pi-tools.md Vendored scripts | n/a |
 | C02 | `origin` | Same CLI through `bash` | native | pi-tools.md Vendored scripts | n/a |
 | C04 | `claude`/`codex` CLI | Prose only (`claude mcp list`), mapped in the `why` note | mapping | pi-tools.md `why` note | n/a |
