@@ -68,6 +68,9 @@ const runningSchema = Type.Object({
   host: Type.Optional(hostSchema),
   t3TaskId: Type.Optional(Type.String()),
   t3RequestId: Type.Optional(Type.String()),
+  // The task that a restored session's repeat of that request named, so a session restored again repeats only the cancel.
+  // Its thread is not the agent's: a first launch's repeat may have started a thread that holds only pstack's notice.
+  t3Found: Type.Optional(Type.Object({ taskId: Type.String(), threadId: Type.String() })),
 });
 const endedSchema = Type.Object({
   agent: identitySchema,
@@ -91,7 +94,7 @@ interface Run {
   child: AgentChild;
   background: boolean;
   // Set once the run is told to end: the exit code no longer decides the
-  // status. teardown means the session is going away, so no notice follows.
+  // status. teardown means the session is going away.
   ending?: "stopped" | "teardown";
   done: Promise<EndedRecord>;
 }
@@ -199,6 +202,8 @@ interface HostPolicy {
   fate(record: RunningRecord): Fate;
   reap(record: RunningRecord, killGraceMs: number): Promise<Reaped>;
   notEnded(record: RunningRecord): string;
+  // The record with what an earlier reap of it learned, when the record lacks that.
+  learned?(record: RunningRecord): RunningRecord | undefined;
 }
 
 // A process host's run is the process the record names by pid and start time. An
@@ -469,8 +474,11 @@ export class AgentRunner {
     this.persist(record);
     this.showStatus();
     // The model that called stop_agent already has the result, so a stop's
-    // notice joins the context without starting another turn.
-    if (run.background && run.ending !== "teardown") {
+    // notice joins the context without starting another turn. A teardown's
+    // does too: Pi settles the turn before session_shutdown, so the notice is
+    // in the session that a later resume reads, which then finds the record
+    // stopped and sends nothing more.
+    if (run.background) {
       const triggerTurn = run.ending === undefined;
       this.pi.sendMessage(noticeOf(record, sessionFile(identity), triggerTurn), triggerTurn ? { triggerTurn, deliverAs: "steer" } : { triggerTurn });
     }
@@ -581,15 +589,19 @@ export class AgentRunner {
     if (fate === "kept" && state.kind === "remote") return state;
     if (fate !== "gone") {
       if (state.kind === "interrupted") return state;
+      // A reap may end after the session is replaced, so this look, not the reap, writes what it learned.
+      const learned = fate === "orphan" ? hostOf(record).learned?.(record) : undefined;
+      if (learned) this.persist(learned);
+      const current = learned ?? record;
       const restored: AgentState = {
         kind: fate === "orphan" ? "interrupted" : "unverified",
-        record,
+        record: current,
       };
       this.agents.set(record.agent.id, restored);
       if (restored.kind === "interrupted") {
-        void hostOf(record).reap(record, this.settings.killGraceMs).then((next) => {
+        void hostOf(record).reap(current, this.settings.killGraceMs).then((next) => {
           if (this.agents.get(record.agent.id) === restored) {
-            this.agents.set(record.agent.id, { kind: "unverified", record, gone: typeof next !== "string" ? next.gaveUp : next === "gone" ? INTERRUPTED : undefined });
+            this.agents.set(record.agent.id, { kind: "unverified", record: current, gone: typeof next !== "string" ? next.gaveUp : next === "gone" ? INTERRUPTED : undefined });
           }
         });
       }
@@ -606,8 +618,9 @@ export class AgentRunner {
     const ended: AgentState = { kind: "ended", record: stopped };
     this.agents.set(record.agent.id, ended);
     this.persist(stopped);
-    // No tool result carries a stopped agent's text, so a reason of the host's own joins the context as a stop's notice does.
-    if (stopped.finalText !== INTERRUPTED) this.pi.sendMessage(noticeOf(stopped, sessionFile(record.agent), false), { triggerTurn: false });
+    // The launch promised a notice and no tool result carries a stopped agent's text, so the look that records the stop sends a stop's notice.
+    // Pi binds sendMessage before session_start, so this holds for the restore at session_start too. Once persisted, the record is no longer running, so no later look or restore sends it again.
+    this.pi.sendMessage(noticeOf(stopped, sessionFile(record.agent), false), { triggerTurn: false });
     return ended;
   }
 

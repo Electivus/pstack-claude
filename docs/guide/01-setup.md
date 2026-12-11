@@ -37,7 +37,7 @@ To put a model from another family in a role, use an Orca seat. A sheet value of
 
 ## Choose whether the session hook routes tasks
 
-The plugin's `SessionStart` hook adds a routing instruction to the session on startup, resume, `/clear`, and `/compact`. With it on, a task that touches more than one file, involves a design choice, or is a bug of unknown cause or a performance issue routes to `poteto-mode` without a prefix. A request that already names its intent, such as TDD, architecture, how, why, arena, or interrogation, goes straight to that skill. The hook runs on `node`, so Node.js must be on its PATH, or the session starts without the routing instruction. Setup asks whether to keep it, and the default is on. The answer is the `session hook` line in the sheet. To turn routing off, write `session hook: off` there, or set `PSTACK_SESSION_HOOK=off` in the environment, which wins over the sheet.
+The plugin's `SessionStart` hook adds a routing instruction to the session on startup, resume, `/clear`, and `/compact`. With it on, a task that touches more than one file, involves a design choice, or is a bug of unknown cause or a performance issue routes to `poteto-mode` without a prefix. A request that already names its intent, such as TDD, architecture, how, why, arena, or interrogation, goes straight to that skill. The hook is a POSIX `sh` script, so where no `sh` can run it, the session starts without the routing instruction. Setup asks whether to keep it, and the default is on. The answer is the `session hook` line in the sheet. To turn routing off, write `session hook: off` there, or set `PSTACK_SESSION_HOOK=off` in the environment, which wins over the sheet.
 
 ## Accept the verification offers, or don't
 
