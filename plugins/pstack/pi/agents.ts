@@ -313,6 +313,9 @@ export class AgentRunner {
       hostWorktree: hostIsolates ? {} : undefined,
       startedAt: now(),
     };
+    // Checked again with nothing awaited before the launch, which registers the agent at once:
+    // a start that waited on the Orca host above would otherwise miss another start's launch.
+    this.refuseOverLimit(sheet?.agentLimit);
     this.attachSession(ctx);
     return this.launch(identity, params.prompt, params.run_in_background === true);
   }
