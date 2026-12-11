@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -10,6 +10,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 export const INBOX_ENV = "PSTACK_INBOX";
 const POLL_MS = 250;
 const SUFFIX = ".msg";
+// A file by this name asks the agent's pi to shut down, as SIGTERM does elsewhere.
+const STOP = "stop";
 
 let sequence = 0;
 
@@ -21,6 +23,15 @@ export function postToInbox(dir: string, text: string): void {
   writeFileSync(partial, text, { mode: 0o600 });
   renameSync(partial, join(dir, `${name}${SUFFIX}`));
 }
+
+// Windows has no signal a console program can end on cleanly. A forced end would skip pi's
+// shutdown, where pstack stops the agents that pi started, and an agent's own agents run in
+// panes of their own, outside its process tree, so a forced end of its tree would miss them.
+export function askToStop(dir: string): void {
+  writeFileSync(join(dir, STOP), "", { mode: 0o600 });
+}
+
+export const askedToStop = (dir: string): boolean => existsSync(join(dir, STOP));
 
 // The messages waiting, oldest first, each removed as it is taken.
 export function takeFromInbox(dir: string): string[] {
@@ -56,8 +67,16 @@ export function deliver(pi: Sender, ctx: Pick<ExtensionContext, "isIdle">, text:
 export function watchInbox(pi: ExtensionAPI, dir: string): void {
   let timer: ReturnType<typeof setInterval> | undefined;
   let ctx: ExtensionContext | undefined;
+  let stopping = false;
   const drain = () => {
-    if (!ctx) return;
+    if (!ctx || stopping) return;
+    if (askedToStop(dir)) {
+      stopping = true;
+      // Nobody reads the folder once pi has gone, so it goes with pi.
+      rmSync(dir, { recursive: true, force: true });
+      ctx.shutdown();
+      return;
+    }
     for (const text of takeFromInbox(dir)) {
       try {
         deliver(pi, ctx, text);

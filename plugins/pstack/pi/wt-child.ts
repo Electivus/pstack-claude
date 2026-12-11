@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, win32 } from "node:path";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { alive, type ChildExit, signalGroup, terminateGroup } from "./child.ts";
 import { sizeOf } from "./hc-child.ts";
-import { INBOX_ENV, postToInbox } from "./inbox.ts";
+import { askToStop, INBOX_ENV, postToInbox } from "./inbox.ts";
 import { driveTabRun, type LaunchFiles, removeLaunchFiles, type SteerResult, waitProcessExit } from "./tab-child.ts";
 
 const CALL_TIMEOUT_MS = 15_000;
@@ -42,6 +42,16 @@ export function splitArgs(o: { stack: boolean; title: string; cwd: string; runti
   const pane = ["--title", wtText(o.title.replace(/\s+/g, " ")), "--suppressApplicationTitle", "-d", wtText(o.cwd), wtText(o.runtime), wtText(o.launcher), wtText(o.run)];
   const split = o.stack ? ["move-focus", "right", ";", "split-pane", "-H", ...pane] : ["split-pane", "-V", "-s", "0.5", ...pane];
   return ["-w", "0", ...split, ";", "move-focus", "left"];
+}
+
+// pi is asked to shut down first, so it stops the agents it started, whose panes are outside
+// its process tree. Only a pi still running after the grace period is ended with its tree.
+async function stopTree(pid: number, inbox: string, graceMs: number, exited: Promise<unknown>): Promise<void> {
+  try {
+    askToStop(inbox);
+  } catch {}
+  const ended = await Promise.race([exited.then(() => true), sleep(graceMs).then(() => false)]);
+  if (!ended && alive(pid)) execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { timeout: CALL_TIMEOUT_MS }, () => undefined);
 }
 
 // Agents that start together would each see no agent beside the parent and each split it.
@@ -150,12 +160,13 @@ export class WtChild {
     this.terminalPid ??= this.takeBack();
     // The caller is exiting, so the run never reaches the cleanup that removes these.
     removeLaunchFiles(this.files);
-    rmSync(this.inbox, { recursive: true, force: true });
     const pid = this.terminalPid;
+    if (pid === undefined || process.platform !== "win32") rmSync(this.inbox, { recursive: true, force: true });
     if (pid === undefined) return;
+    // The caller cannot wait, so pi is asked to shut down, as SIGTERM asks elsewhere, and removes the inbox itself.
     if (process.platform === "win32") {
       try {
-        execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", timeout: CALL_TIMEOUT_MS });
+        askToStop(this.inbox);
       } catch {}
     } else signalGroup(pid, signal);
   }
@@ -202,8 +213,7 @@ export class WtChild {
   private stop(graceMs: number): void {
     const pid = this.terminalPid;
     if (pid === undefined || !alive(pid)) return;
-    // Windows has no signal a console program can end on cleanly, so its tree is ended at once.
-    if (process.platform === "win32") execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { timeout: CALL_TIMEOUT_MS }, () => undefined);
+    if (process.platform === "win32") void stopTree(pid, this.inbox, graceMs, this.exited);
     else void terminateGroup(pid, () => alive(pid), graceMs, this.exited);
   }
 

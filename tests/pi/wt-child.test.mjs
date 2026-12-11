@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sessionFile } from "../../plugins/pstack/pi/agents.ts";
-import { deliver, postToInbox, takeFromInbox, watchInbox } from "../../plugins/pstack/pi/inbox.ts";
+import { askedToStop, askToStop, deliver, postToInbox, takeFromInbox, watchInbox } from "../../plugins/pstack/pi/inbox.ts";
 import { splitArgs, WtChild, wtSession, wtText } from "../../plugins/pstack/pi/wt-child.ts";
 import { alive, readEntries, waitFor } from "./harness.mjs";
 
@@ -222,5 +222,24 @@ describe("inbox", () => {
     postToInbox(d, "after shutdown");
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(sent).toEqual(["first"]);
+  });
+
+  test("asked to stop, the watcher shuts pi down once, so pstack stops the agents that pi started, and removes the inbox", async () => {
+    const d = dir();
+    const handlers = {};
+    let shutdowns = 0;
+    const pi = { on: (event, handler) => (handlers[event] = handler), sendUserMessage: () => undefined };
+    watchInbox(pi, d);
+    askToStop(d);
+    expect(askedToStop(d)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    // No session yet, so nothing to shut down.
+    expect(shutdowns).toBe(0);
+    handlers.session_start({}, { isIdle: () => true, shutdown: () => shutdowns++ });
+    await waitFor(() => shutdowns === 1);
+    expect(existsSync(d)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(shutdowns).toBe(1);
+    handlers.session_shutdown();
   });
 });
