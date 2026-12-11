@@ -27,6 +27,9 @@ const reply = (value) => ({ content: [{ type: "text", text: JSON.stringify(value
 const failure = (message) => ({ content: [{ type: "text", text: JSON.stringify({ _tag: "OrchestratorMcpFailure", message }) }], isError: true });
 const delegated = { taskId: "task-1", childThreadId: "thread-1", childRunId: "run-1" };
 
+const never = () => new Promise(() => {});
+const REAP_DEADLINE_MS = 300;
+
 const sse = (reply) => `event: message\ndata: ${JSON.stringify(reply)}\n\n`;
 
 function fakeT3(tools, frame = sse) {
@@ -39,6 +42,7 @@ function fakeT3(tools, frame = sse) {
       const message = await request.json();
       if (message.id === undefined) return new Response(null, { status: 202 });
       if (message.method === "initialize") {
+        await tools.initialize?.();
         return Response.json({ jsonrpc: "2.0", id: message.id, result: {} }, { headers: { "mcp-session-id": "s1" } });
       }
       const { name, arguments: args } = message.params;
@@ -531,20 +535,22 @@ describe("T3Child", () => {
       task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
       t3_thread_wait: () => reply({ status: "interrupted", timedOut: false }),
     });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("gone");
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" }, 300)).toBe("gone");
     expect(calls.map((c) => [c.name, c.args.taskId ?? c.args.threadId])).toEqual([["task_cancel", "task-1"], ["t3_thread_wait", "thread-1"]]);
     fakeT3({ task_cancel: () => failure("T3 Code is restarting.") });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" }, 300)).toBe("orphan");
     fakeT3({ task_cancel: () => ({ content: [{ type: "text", text: "Cancelled." }] }) });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" }, 300)).toBe("orphan");
     for (const name of T3_ENV) delete process.env[name];
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" }, 300)).toBe("orphan");
   });
 });
 
 describe("the pi agent host: t3 sheet line", () => {
   const setup = useWorld();
   const t3Sheet = { sheet: "pi agent host: t3\n" };
+  // A restored session whose reap gives each T3 Code call ten of these grace periods.
+  const impatient = (w) => ({ ...w, settings: { ...w.settings, killGraceMs: REAP_DEADLINE_MS / 10 } });
 
   test("inside T3 Code, an agent runs as a T3 Code child thread with its agent file, model, and effort in the task", async () => {
     const { calls } = fakeT3(completing());
@@ -957,6 +963,7 @@ describe("the pi agent host: t3 sheet line", () => {
     const resumed = await restore(w, asT3(gone.pid));
     await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
     expect(calls.map((c) => [c.name, c.args.taskId ?? c.args.threadId])).toEqual([["task_cancel", "task-1"], ["t3_thread_wait", "thread-1"]]);
+    expect(resumed.messages).toEqual([]);
   });
 
   test("a restored T3 agent whose launch T3 Code had not answered is found again by its request id and cancelled", async () => {
@@ -1008,14 +1015,15 @@ describe("the pi agent host: t3 sheet line", () => {
   test.each([
     ["fails", () => failure("Thread thread-1 was not found."), "Thread thread-1 was not found."],
     ["names no task", () => reply({ threadId: "thread-1", runId: "run-9", delivery: "steered" }), "T3 Code took the message in thread thread-1 without starting a task."],
+    ["is never answered", never, "T3 Code had not answered the repeated send after 0.3 s and may still put it in the agent's thread, where pstack would not cancel the task it starts."],
   ])("a restored T3 agent whose resume T3 Code had not answered reads as stopped with the reason when the repeated send %s, and takes a message again", async (_, repeated, reason) => {
     let sends = 0;
-    const { calls } = fakeT3({ ...completing(), t3_thread_send: () => (++sends === 1 ? new Promise(() => {}) : repeated()) });
+    const { calls } = fakeT3({ ...completing(), t3_thread_send: () => (++sends === 1 ? never() : repeated()) });
     const { w, pi, ctx } = setup(t3Sheet);
     await pi.call("agent", { description: "probe", prompt: "first" }, ctx);
     await pi.call("send_message", { to: "probe", message: "more" }, ctx);
     await waitFor(() => sends === 1);
-    const resumed = await restore(w, pi.entries);
+    const resumed = await restore(impatient(w), pi.entries);
     await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
     const { finalText } = resumed.entries.at(-1).data;
     expect(finalText).toContain("thread thread-1 may still be running");
@@ -1026,6 +1034,108 @@ describe("the pi agent host: t3 sheet line", () => {
     await resumed.call("send_message", { to: "probe", message: "again" }, ctx);
     await waitFor(() => sends === 3);
     expect(calls.findLast((c) => c.name === "t3_thread_send").args).toMatchObject({ threadId: "thread-1", message: "again" });
+  });
+
+  test("a restored T3 agent that reads as stopped because its resume could not be found sends one notice with the reason, without starting a turn", async () => {
+    let sends = 0;
+    fakeT3({ ...completing(), t3_thread_send: () => (++sends === 1 ? never() : failure("Thread thread-1 was not found.")) });
+    const { w, pi, ctx } = setup(t3Sheet);
+    await pi.call("agent", { description: "probe", prompt: "first" }, ctx);
+    await pi.call("send_message", { to: "probe", message: "more" }, ctx);
+    await waitFor(() => sends === 1);
+    const resumed = await restore(w, pi.entries);
+    await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
+    for (let look = 0; look < 3; look++) await listAgents(resumed, ctx);
+    expect(resumed.messages.map(({ options }) => options)).toEqual([{ triggerTurn: false }]);
+    const { content, details } = resumed.messages[0].message;
+    expect(content).toContain("status: stopped");
+    expect(content).toContain("thread thread-1 may still be running: T3 Code t3_thread_send failed");
+    expect(details).toMatchObject({ status: "stopped", triggerTurn: false });
+  });
+
+  test.each([
+    ["the handshake", "initialize", {}],
+    ["the repeated launch", "delegate_task", {}],
+    ["the cancel", "task_cancel", {}],
+    ["the thread wait", "t3_thread_wait", {}],
+    ["the task status after a refused cancel", "task_status", { task_cancel: () => failure("T3 Code is restarting.") }],
+  ])("a restored T3 agent stays unavailable while T3 Code leaves %s unanswered, and a later look tries again", async (_, unanswered, refusing) => {
+    let stuck = true;
+    const answering = {
+      initialize: () => undefined,
+      delegate_task: () => reply(delegated),
+      task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
+      t3_thread_wait: () => reply({ status: "interrupted", timedOut: false }),
+      task_status: () => reply({ status: stuck ? "running" : "cancelled", summary: null }),
+      ...refusing,
+    };
+    fakeT3({ ...answering, [unanswered]: (args) => (stuck ? never() : answering[unanswered](args)) });
+    const { w, pi, ctx } = setup();
+    await pi.call("agent", { description: "in t3", prompt: "x" }, ctx);
+    const record = recordWith(pi.entries[0].data, { agent: { host: "t3" }, status: "running", host: "t3", t3RequestId: "request-1", pid: undefined });
+    const resumed = await restore(impatient(w), [agentEntry(record)]);
+    await Bun.sleep(2 * REAP_DEADLINE_MS);
+    expect((await listAgents(resumed, ctx))[0].status).toBe("running");
+    stuck = false;
+    await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
+  });
+
+  test("a restored T3 agent whose thread never settles after the cancel reads as stopped once T3 Code reports its task ended, and waits no more", async () => {
+    const { calls } = fakeT3({
+      task_cancel: () => reply({ taskId: "task-1", status: "cancel_requested" }),
+      t3_thread_wait: async () => (await Bun.sleep(20), reply({ timedOut: true })),
+      task_status: () => reply({ status: "cancelled", summary: null }),
+    });
+    const { w, pi, ctx } = setup();
+    await pi.call("agent", { description: "in t3", prompt: "x" }, ctx);
+    const record = recordWith(pi.entries[0].data, { agent: { host: "t3", t3ThreadId: "thread-1" }, status: "running", host: "t3", t3TaskId: "task-1", pid: undefined });
+    const resumed = await restore(impatient(w), [agentEntry(record)]);
+    await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
+    const waits = calls.filter((c) => c.name === "t3_thread_wait").length;
+    await Bun.sleep(200);
+    expect(calls.filter((c) => c.name === "t3_thread_wait").length).toBe(waits);
+  });
+
+  test("a restored T3 agent whose cancel T3 Code refuses sends its resume again once, and each later look repeats only the cancel", async () => {
+    let sends = 0;
+    const { calls } = fakeT3({
+      ...completing(),
+      t3_thread_send: () => (++sends === 1 ? never() : reply({ threadId: "thread-1", taskId: "task-2", runId: "run-2", delivery: "started" })),
+      task_cancel: () => failure("Child runtime mode full-access is broader than parent mode approval-required."),
+      task_status: ({ taskId }) => reply({ status: taskId === "task-2" ? "running" : "completed", summary: "the answer" }),
+    });
+    const { w, pi, ctx } = setup(t3Sheet);
+    await pi.call("agent", { description: "probe", prompt: "first" }, ctx);
+    await pi.call("send_message", { to: "probe", message: "more" }, ctx);
+    await waitFor(() => sends === 1);
+    const resumed = await restore(w, pi.entries);
+    const reaps = () => calls.filter((c) => c.name === "task_status" && c.args.taskId === "task-2").length;
+    for (let look = 1; look <= 3; look++) {
+      await waitFor(() => reaps() === look);
+      expect((await listAgents(resumed, ctx))[0].status).toBe("running");
+    }
+    await waitFor(() => reaps() === 4);
+    expect(sends).toBe(2);
+    expect(calls.filter((c) => c.name === "task_cancel").map((c) => c.args.taskId)).toEqual(["task-2", "task-2", "task-2", "task-2"]);
+  });
+
+  test("a restored T3 agent whose cancel T3 Code refuses sends its first launch again once, and each later look repeats only the cancel", async () => {
+    const { calls } = fakeT3({
+      delegate_task: () => reply(delegated),
+      task_cancel: () => failure("Child runtime mode full-access is broader than parent mode approval-required."),
+      task_status: () => reply({ status: "running", summary: null }),
+    });
+    const { w, pi, ctx } = setup();
+    await pi.call("agent", { description: "in t3", prompt: "x" }, ctx);
+    const record = recordWith(pi.entries[0].data, { agent: { host: "t3" }, status: "running", host: "t3", t3RequestId: "request-1", pid: undefined });
+    const resumed = await restore(w, [agentEntry(record)]);
+    const reaps = () => calls.filter((c) => c.name === "task_status").length;
+    for (let look = 1; look <= 3; look++) {
+      await waitFor(() => reaps() === look);
+      expect((await listAgents(resumed, ctx))[0].status).toBe("running");
+    }
+    await waitFor(() => reaps() === 4);
+    expect(calls.map((c) => c.name).filter((name) => name !== "task_status")).toEqual(["delegate_task", "task_cancel", "task_cancel", "task_cancel", "task_cancel"]);
   });
 
   test("a restored T3 agent whose first launch T3 Code had not answered stays unavailable while the repeated launch fails, and the next look tries again", async () => {
@@ -1075,9 +1185,9 @@ describe("the pi agent host: t3 sheet line", () => {
   test("cancelOrphan treats a refused cancel as done only when T3 Code reports the task ended", async () => {
     let status = "running";
     fakeT3({ task_cancel: () => failure("Child runtime mode full-access is broader than parent mode approval-required."), task_status: () => reply({ status, summary: null }) });
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("orphan");
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" }, 300)).toBe("orphan");
     status = "completed";
-    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" })).toBe("gone");
+    expect(await cancelOrphan({ taskId: "task-1", threadId: "thread-1" }, 300)).toBe("gone");
   });
 
   test("a restored T3 agent whose cancel T3 Code always refuses reads as stopped once its task has ended", async () => {
@@ -1224,9 +1334,9 @@ describe.skipIf(!LIVE)("T3Child on a live T3 Code server", () => {
       const title = `pstack t3 live ${Date.now()}`;
       const requestId = randomUUID();
       const child = new T3Child(LIVE_SESSION, { title, model: MODEL, thinking: "low", requestId, onStart: () => {} }, "Run `sleep 120` with bash and wait for it, then say done.");
-      expect(await cancelOrphan({ requestId, title })).toBe("gone");
+      expect(await cancelOrphan({ requestId, title }, 5000)).toBe("gone");
       expect((await child.exited).settled).toBe(false);
-      expect(await cancelOrphan({ requestId: randomUUID(), title })).toBe("gone");
+      expect(await cancelOrphan({ requestId: randomUUID(), title }, 5000)).toBe("gone");
     },
     3 * MINUTE,
   );
@@ -1237,7 +1347,7 @@ describe.skipIf(!LIVE)("T3Child on a live T3 Code server", () => {
       const { child, task } = launch("Run `sleep 120` with bash and wait for it, then say done.");
       await Bun.sleep(10_000);
       const at = Date.now();
-      expect(await cancelOrphan(task)).toBe("gone");
+      expect(await cancelOrphan(task, 5000)).toBe("gone");
       expect(Date.now() - at).toBeLessThan(MINUTE);
       expect((await child.exited).settled).toBe(false);
     },
