@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.202 - Pi can cap how many agents run at once
+
+- A `pi agent limit: N` line in the Pi override sheet caps how many agents one session runs at once. An `agent` call or a resume by `send_message` past the cap is refused with an error that says how many are running, so the model waits for a completion notice or stops one. A message to a running agent still steers it. The cap is checked again just before the launch, with nothing awaited in between, so two starts that both wait on the Orca host cannot both get through. An agent that a restore left running under another live pi process with the same session counts toward the cap until its process is gone. Without the line nothing changes.
+
 ## 0.9.201 - Copilot model names on Pi, subagent cost in the Pi footer, and upstream 0.9.185
 
 On Pi, a session signed in to GitHub Copilot now resolves `opus`, `fable`, `sonnet` and `haiku` to the Claude models of the Copilot plan (`github-copilot/claude-opus-5.5`, `claude-fable-5.2`, `claude-sonnet-5.5` and `claude-haiku-5.5`; `fable` uses `claude-fable-5.1` when the session's model registry has no 5.2, as on Pi 1.5.1), and the same IDs under `github-copilot-compat` for the [`pi-github-copilot-compat`](https://github.com/Electivus/pi-github-copilot-compat) extension. Before, both providers fell back to the `anthropic` table, so an `agent` call without Anthropic credentials failed with `No API key found for anthropic` unless the override sheet had a `pi models:` line. The catalog test checks the `github-copilot-compat` table against Pi's built-in Copilot catalog, since that extension builds its list from the account's live catalog.
