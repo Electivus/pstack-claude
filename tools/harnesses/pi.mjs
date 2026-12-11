@@ -82,6 +82,8 @@ export function piModelNamesSection(models) {
 // `pi install` reads the repo-root package.json's `pi` key. A path there that
 // does not exist loads nothing without failing the install, and an entry the
 // key omits never loads, so both directions are checked here.
+const PI_CHANGELOG = "CHANGES.md";
+
 export function validatePiPackage(text, { pathExists }) {
   const manifest = JSON.parse(text);
   const fail = (message) => {
@@ -96,6 +98,10 @@ export function validatePiPackage(text, { pathExists }) {
     }
     if (!listed.includes(`./${required}`)) fail(`pi.${key} must list ./${required}`);
   }
+  // Pi reads CHANGELOG.md unless told otherwise, and shows the entries newer than
+  // the last version it saw after an update; pstack's release changelog is CHANGES.md.
+  if (manifest.pi?.changelogPath !== `./${PI_CHANGELOG}`) fail(`pi.changelogPath must be ./${PI_CHANGELOG}`);
+  if (!pathExists(PI_CHANGELOG)) fail(`pi.changelogPath names ./${PI_CHANGELOG}, which does not exist`);
 }
 
 export default {

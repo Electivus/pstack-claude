@@ -24,7 +24,23 @@ test("depth comes from the reader on each use and PI_CODING_AGENT_DIR moves the 
   flag = 2;
   expect(settings.depth).toBe(2);
   expect(settings.agentDir).toBe("/tmp/pi-agent-x");
-  expect(defaultSettings(() => 0, "").agentDir).toBe(join(homedir(), ".pi", "agent"));
+});
+
+test("with no directory given, the agent directory is Pi's own, read on each use, as --agent-dir sets it after the extension loads", () => {
+  const saved = process.env.PI_CODING_AGENT_DIR;
+  try {
+    delete process.env.PI_CODING_AGENT_DIR;
+    const settings = defaultSettings(() => 0);
+    expect(settings.agentDir).toBe(join(homedir(), ".pi", "agent"));
+    expect(defaultSettings(() => 0, "").agentDir).toBe(join(homedir(), ".pi", "agent"));
+    process.env.PI_CODING_AGENT_DIR = "/tmp/pi-agent-late";
+    expect(settings.agentDir).toBe("/tmp/pi-agent-late");
+    process.env.PI_CODING_AGENT_DIR = "~/pi-profile";
+    expect(settings.agentDir).toBe(join(homedir(), "pi-profile"));
+  } finally {
+    if (saved === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = saved;
+  }
 });
 
 test.each(["minimax", "minimax-cn"])("MiniMax aliases stay on %s across Pi catalog versions", (provider) => {

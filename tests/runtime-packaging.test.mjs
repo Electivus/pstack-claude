@@ -202,7 +202,7 @@ describe("Codex hook discovery", () => {
 describe("validatePiPackage", () => {
   const ENTRY = "plugins/pstack/pi/index.ts";
   const manifest = (pi, extra = {}) => JSON.stringify({ name: "pstack", keywords: ["pi-package"], ...extra, pi });
-  const good = { skills: ["./plugins/pstack/skills"], extensions: [`./${ENTRY}`] };
+  const good = { skills: ["./plugins/pstack/skills"], extensions: [`./${ENTRY}`], changelogPath: "./CHANGES.md" };
   const everything = () => true;
 
   test("accepts the skills tree and the extension entry when both exist", () => {
@@ -223,6 +223,14 @@ describe("validatePiPackage", () => {
     const { extensions, ...skillsOnly } = good;
     expect(() => validatePiPackage(manifest(skillsOnly), { pathExists: everything })).toThrow(
       `package.json: pi.extensions must list ./${ENTRY}`,
+    );
+  });
+
+  test("points Pi's update notes at CHANGES.md, which must exist", () => {
+    const { changelogPath, ...noChangelog } = good;
+    expect(() => validatePiPackage(manifest(noChangelog), { pathExists: everything })).toThrow("package.json: pi.changelogPath must be ./CHANGES.md");
+    expect(() => validatePiPackage(manifest(good), { pathExists: (rel) => rel !== "CHANGES.md" })).toThrow(
+      "package.json: pi.changelogPath names ./CHANGES.md, which does not exist",
     );
   });
 
