@@ -91,7 +91,7 @@ interface Run {
   child: AgentChild;
   background: boolean;
   // Set once the run is told to end: the exit code no longer decides the
-  // status. teardown means the session is going away, so no notice follows.
+  // status. teardown means the session is going away.
   ending?: "stopped" | "teardown";
   done: Promise<EndedRecord>;
 }
@@ -486,8 +486,11 @@ export class AgentRunner {
     this.persist(record);
     this.showStatus();
     // The model that called stop_agent already has the result, so a stop's
-    // notice joins the context without starting another turn.
-    if (run.background && run.ending !== "teardown") {
+    // notice joins the context without starting another turn. A teardown's
+    // does too: Pi settles the turn before session_shutdown, so the notice is
+    // in the session that a later resume reads, which then finds the record
+    // stopped and sends nothing more.
+    if (run.background) {
       const triggerTurn = run.ending === undefined;
       this.pi.sendMessage(noticeOf(record, sessionFile(identity), triggerTurn), triggerTurn ? { triggerTurn, deliverAs: "steer" } : { triggerTurn });
     }
@@ -624,8 +627,9 @@ export class AgentRunner {
     const ended: AgentState = { kind: "ended", record: stopped };
     this.agents.set(record.agent.id, ended);
     this.persist(stopped);
-    // No tool result carries a stopped agent's text, so a reason of the host's own joins the context as a stop's notice does.
-    if (stopped.finalText !== INTERRUPTED) this.pi.sendMessage(noticeOf(stopped, sessionFile(record.agent), false), { triggerTurn: false });
+    // The launch promised a notice and no tool result carries a stopped agent's text, so the look that records the stop sends a stop's notice.
+    // Pi binds sendMessage before session_start, so this holds for the restore at session_start too. Once persisted, the record is no longer running, so no later look or restore sends it again.
+    this.pi.sendMessage(noticeOf(stopped, sessionFile(record.agent), false), { triggerTurn: false });
     return ended;
   }
 

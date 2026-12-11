@@ -206,7 +206,7 @@ The paragraph says what changed and why, as the entries in [`CHANGES.md`](CHANGE
 
 If another release merges first, your branch conflicts in `VERSION` and `CHANGES.md`. Take main's version of both and run the command again. Run the full invariant script (including the behavioral leg) before merging.
 
-The `open-pstack` installer in `installer/` is versioned with the rest: the generator stamps `installer/package.json` from `VERSION`. Pushing the `vX.Y.Z` tag runs `.github/workflows/release-npm.yml`, which checks that the tag, `VERSION`, and the installer version agree, then publishes `open-pstack` to npm with provenance through trusted publishing. It skips a version npm already has. Trusted publishing is configured from the package's settings page, so the package must exist first: publish the first version by hand with `npm login` and `npm publish --access public` in `installer/`, then add this repository and `release-npm.yml` as the trusted publisher. A new trusted publisher expires unless it completes a publish within 2 days, so add it shortly before pushing the next tag. Run `npm pack --dry-run` in `installer/` to preview the tarball, which `prepack` fills with the plugin and licenses.
+The `open-pstack` installer in `installer/` is versioned with the rest: the generator stamps `installer/package.json` from `VERSION`. The fork does not publish it to npm. Its `package.json` is `private`, no workflow under `.github/workflows/` publishes it, and users run it from a checkout as `node installer/bin/open-pstack.mjs`. The `open-pstack` package on npm installs upstream. Run `npm pack --dry-run` in `installer/` to preview the tarball, which `prepack` fills with the plugin and licenses.
 
 ## Commit and PR style
 
