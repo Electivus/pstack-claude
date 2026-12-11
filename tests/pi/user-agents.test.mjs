@@ -1,4 +1,4 @@
-// Agent definitions read from pstack-agents in the Pi agent directory as well as the plugin's agents/.
+// Agent definitions read from pstack-agents and Pi's agents folder in the Pi agent directory as well as the plugin's agents/.
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,14 +36,40 @@ describe("user agent definitions", () => {
     expect(plugin).not.toContain("My poteto.");
   });
 
-  test("Pi's own agents folder, which other subagent extensions read, adds nothing", async () => {
+  test("a file in Pi's own agents folder adds a type that runs with only the tools its tools: field names", async () => {
     const { w, pi, ctx } = setup();
     mkdirSync(join(w.agentDir, "agents"));
-    writeFileSync(join(w.agentDir, "agents", "scout.md"), "---\nname: scout\ntools: read, grep, find, ls\nmodel: claude-haiku-4-5\n---\nRecon.\n");
-    const err = await pi.call("agent", { description: "x", prompt: "x", subagent_type: "scout" }, ctx).catch((e) => e);
-    expect(err.message).toContain('Unknown subagent_type "scout"');
-    expect(validTypes(err).filter((t) => t.endsWith("scout"))).toEqual([]);
-    expect(w.invocations()).toEqual([]);
+    writeFileSync(join(w.agentDir, "agents", "scout.md"), "---\nname: scout\ndescription: Recon\ntools: read, grep, find, ls\n---\nRecon.\n");
+    writeFileSync(join(w.agentDir, "agents", "lister.md"), "---\ntools:\n  - read\n  - ls\n---\nList.\n");
+    writeFileSync(join(w.agentDir, "agents", "open.md"), "---\ndescription: no allowlist\n---\nOpen.\n");
+    for (const type of ["scout", "lister", "open"]) await pi.call("agent", { description: type, prompt: "x", subagent_type: type }, ctx);
+    const [scout, lister, open] = w.invocations();
+    expect(scout.systemPrompt).toBe("Recon.");
+    expect(flag(scout, "--tools")).toBe("read,grep,find,ls,mcp__");
+    expect(flag(lister, "--tools")).toBe("read,ls,mcp__");
+    expect(flag(open, "--tools")).toBeNull();
+  });
+
+  test("a tools: list that names an MCP tool, or only adds to Pi's defaults, is passed as written", async () => {
+    const { w, pi, ctx } = setup();
+    mkdirSync(join(w.agentDir, "agents"));
+    writeFileSync(join(w.agentDir, "agents", "docs.md"), "---\ntools: read, mcp__docs__*\n---\nDocs.\n");
+    writeFileSync(join(w.agentDir, "agents", "more.md"), "---\ntools: +web_search\n---\nMore.\n");
+    for (const type of ["docs", "more"]) await pi.call("agent", { description: type, prompt: "x", subagent_type: type }, ctx);
+    const [docs, more] = w.invocations();
+    expect(flag(docs, "--tools")).toBe("read,mcp__docs__*");
+    expect(flag(more, "--tools")).toBe("+web_search");
+  });
+
+  test("a pstack-agents file wins over a Pi agents-folder file of the same name, and its tools: field is not applied", async () => {
+    const { w, pi, ctx } = setup();
+    writeUserAgent(w, "scout.md", "---\ntools: Read, Grep\n---\nMine.\n");
+    mkdirSync(join(w.agentDir, "agents"));
+    writeFileSync(join(w.agentDir, "agents", "scout.md"), "---\ntools: read\n---\nTheirs.\n");
+    await pi.call("agent", { description: "s", prompt: "x", subagent_type: "scout" }, ctx);
+    const [inv] = w.invocations();
+    expect(inv.systemPrompt).toBe("Mine.");
+    expect(flag(inv, "--tools")).toBeNull();
   });
 
   test("the unknown subagent_type error lists the user types too", async () => {

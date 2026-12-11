@@ -1,10 +1,12 @@
 // CLI regressions against installed Pi, with no model calls or credentials.
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { AgentRunner } from "../../plugins/pstack/pi/agents.ts";
+import { AgentRunner, childToolList } from "../../plugins/pstack/pi/agents.ts";
 import { findPiPackage } from "../../tools/pi-package.mjs";
 import { useWorld } from "./harness.mjs";
 
@@ -39,4 +41,40 @@ describe.skipIf(!piDir || noNode)("installed Pi child startup", () => {
       }
     }, 15000);
   }
+});
+
+describe.skipIf(!piDir)("installed Pi tool allowlist", () => {
+  // Pi registers the session's tools from --tools; an MCP server's tools reach it the same way as
+  // these SDK tools, named mcp__<server>__<tool>.
+  test("an agent file's tools: list keeps out MCP tools it does not name", async () => {
+    const pi = await import(pathToFileURL(join(piDir, "dist/index.js")).href);
+    const root = mkdtempSync(join(tmpdir(), "pstack-tools-"));
+    const tool = (name) => ({ name, label: name, description: `The ${name} tool.`, parameters: { type: "object", properties: {} }, execute: async () => ({ content: [{ type: "text", text: "ok" }], details: {} }) });
+    const registered = async (tools) => {
+      const [agentDir, cwd] = ["agent", "work"].map((name) => join(root, name));
+      mkdirSync(agentDir, { recursive: true });
+      mkdirSync(cwd, { recursive: true });
+      const resourceLoader = new pi.DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noContextFiles: true });
+      await resourceLoader.reload();
+      const { session } = await pi.createAgentSession({ cwd, agentDir, resourceLoader, tools, customTools: [tool("mcp__srv__write"), tool("mcp__docs__search")], sessionManager: pi.SessionManager.inMemory() });
+      try {
+        return session.getAllTools().map((t) => t.name);
+      } finally {
+        session.dispose();
+      }
+    };
+    try {
+      // Without the added entry Pi keeps every MCP tool, which is what the list must not allow.
+      expect(await registered(["read", "grep"])).toContain("mcp__srv__write");
+      const limited = await registered(childToolList(["read", "grep"]));
+      expect(limited).toContain("read");
+      expect(limited).not.toContain("mcp__srv__write");
+      expect(limited).not.toContain("mcp__docs__search");
+      const named = await registered(childToolList(["read", "mcp__docs__*"]));
+      expect(named).toContain("mcp__docs__search");
+      expect(named).not.toContain("mcp__srv__write");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
