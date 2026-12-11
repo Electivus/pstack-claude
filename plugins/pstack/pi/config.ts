@@ -90,6 +90,9 @@ interface Sheet {
   orcaHost: boolean;
   rexHost: boolean;
   tmuxHost: boolean;
+  // Leaves pstack's principle-* skills out of the model's skill listing, since
+  // poteto-mode reads each principle by path; the prompt says where they are.
+  skillsCompact: boolean;
   piModels: Map<string, string>;
 }
 
@@ -114,6 +117,7 @@ export function parseSheet(text: string): Sheet {
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
     rexHost: lines.some((l) => l === "pi agent host: rex"),
     tmuxHost: lines.some((l) => l === "pi agent host: tmux"),
+    skillsCompact: lines.some((l) => l === "pi skills: compact"),
     piModels,
   };
 }
