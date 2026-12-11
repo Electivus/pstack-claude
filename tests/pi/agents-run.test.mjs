@@ -130,6 +130,27 @@ describe("agent tool", () => {
     expect(byDesc.recovered.content).not.toContain("transient");
   });
 
+  test("a run's model use is added to the parent session's usage, summed per model", async () => {
+    const tokens = (n) => ({ input: n, output: 2 * n, cacheRead: 3 * n, cacheWrite: 0, totalTokens: 6 * n, cost: { input: n, output: 2 * n, cacheRead: 0, cacheWrite: 0, total: 3 * n } });
+    const { pi, ctx } = setup({
+      script: {
+        default: [
+          { billed: { text: "first", provider: "github-copilot", model: "claude-sonnet-5.5", usage: tokens(10) } },
+          { billed: { text: "second", provider: "github-copilot", model: "claude-sonnet-5.5", usage: tokens(20) } },
+          { billed: { text: "third", provider: "github-copilot", model: "claude-haiku-5.5", usage: tokens(1) } },
+          { reply: "done" },
+        ],
+      },
+    });
+    const result = await pi.call("agent", { description: "count", prompt: "x" }, ctx);
+    const note = `general-purpose ${result.details.agentId}`;
+    expect(result.details.status).toBe("completed");
+    expect(pi.usage).toEqual([
+      { kind: "subagent", provider: "github-copilot", model: "claude-sonnet-5.5", usage: tokens(30), note },
+      { kind: "subagent", provider: "github-copilot", model: "claude-haiku-5.5", usage: tokens(1), note },
+    ]);
+  });
+
   test("a prompt an extension command consumes ends the agent as failed instead of waiting for a run that never starts", async () => {
     const { pi, ctx } = setup();
     const result = await pi.call("agent", { description: "cmd", prompt: "/hello there" }, ctx);

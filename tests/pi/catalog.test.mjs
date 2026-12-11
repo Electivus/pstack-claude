@@ -6,6 +6,10 @@ import { installedPi, PI_FLOOR, piDependency } from "../../tools/pi-package.mjs"
 
 const root = join(import.meta.dir, "../..");
 const piModels = JSON.parse(readFileSync(join(root, "plugins/pstack/models.json"), "utf8")).pi.models;
+// github-copilot-compat (Electivus/pi-github-copilot-compat) builds its model
+// list from the Copilot account's live catalog, so Pi ships no file for it. Its
+// Chat Completions entries carry the IDs of Pi's built-in Copilot catalog.
+const catalogOf = { "github-copilot-compat": "github-copilot" };
 
 function installedCatalog() {
   const pi = installedPi();
@@ -41,7 +45,7 @@ describe("models.json pi block", () => {
     if (!catalog) throw new Error("PSTACK_PI_REQUIRE_CATALOG=1, but no installed Pi catalog was found. Set PI_PACKAGE_DIR to the pi-coding-agent package.");
     const missing = Object.entries(piModels).flatMap(([provider, table]) =>
       Object.entries(table)
-        .filter(([, ref]) => !catalogIds(catalog.dir, provider).has(ref.slice(provider.length + 1)))
+        .filter(([, ref]) => !catalogIds(catalog.dir, catalogOf[provider] ?? provider).has(ref.slice(provider.length + 1)))
         .map(([alias, ref]) => `${alias}: ${ref}`),
     );
     expect(missing).toEqual([]);

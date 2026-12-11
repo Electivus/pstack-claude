@@ -8,7 +8,7 @@ import { Value } from "typebox/value";
 
 import { AGENTS_ENTRY, noticeOf, OUTPUT_CAP_BYTES, statusText, truncateUtf8 } from "./agent-text.ts";
 import type { AgentParams } from "./agent-tools.ts";
-import { type Activity, type AgentChild, alive, type ChildExit, type Fate, type HostCheckout, PiChild, type Reaped, terminateGroup } from "./child.ts";
+import { type Activity, type AgentChild, alive, type ChildExit, type Fate, type HostCheckout, PiChild, type Reaped, type RunUsage, terminateGroup } from "./child.ts";
 import { HcChild, pidOfTerminal } from "./hc-child.ts";
 import { OrcaChild, opensTabs, orcaSession } from "./orca-child.ts";
 import { systemPromptOf } from "./poteto-agent.ts";
@@ -486,6 +486,7 @@ export class AgentRunner {
     };
     this.agents.set(identity.id, { kind: "ended", record });
     this.persist(record);
+    this.recordUsage(identity, exit);
     this.showStatus();
     // The model that called stop_agent already has the result, so a stop's
     // notice joins the context without starting another turn. A teardown's
@@ -497,6 +498,23 @@ export class AgentRunner {
       this.pi.sendMessage(noticeOf(record, sessionFile(identity), triggerTurn), triggerTurn ? { triggerTurn, deliverAs: "steer" } : { triggerTurn });
     }
     return record;
+  }
+
+  // The child's model use goes into this session's footer cost, session
+  // stats and /session breakdown, as Pi does for its own messages. Pi added
+  // appendUsage in 1.8.0, so an older Pi records nothing. A child counts only
+  // its own messages, so an agent that starts agents passes on none of theirs.
+  private recordUsage(identity: AgentIdentity, exit: ChildExit): void {
+    // Typed here because the oldest Pi this package supports, 1.5.1, does not declare it.
+    const pi = this.pi as ExtensionAPI & { appendUsage?: (record: RunUsage & { kind: string; note?: string }) => void };
+    if (typeof pi.appendUsage !== "function") return;
+    for (const { provider, model, usage } of exit.usage ?? []) {
+      try {
+        pi.appendUsage({ kind: "subagent", provider, model, usage, note: `${identity.subagentType} ${identity.id}` });
+      } catch {
+        // A session that is closing can refuse the entry; the run's result still stands.
+      }
+    }
   }
 
   // The end of the agent's run in flight, or its record when it has ended.
