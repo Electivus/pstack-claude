@@ -44,10 +44,16 @@ export function fakePi() {
   const userMessages = [];
   const entries = [];
   const usage = [];
+  const activeTools = [];
   // Skills and prompt templates pi lists beside the extension commands: { name, source, sourceInfo: { path, baseDir } }.
   const slashCommands = [];
   const api = {
-    registerTool: (tool) => tools.set(tool.name, tool),
+    registerTool: (tool) => {
+      tools.set(tool.name, tool);
+      if (!activeTools.includes(tool.name)) activeTools.push(tool.name);
+    },
+    getActiveTools: () => [...activeTools],
+    setActiveTools: (names) => activeTools.splice(0, activeTools.length, ...names),
     registerCommand: (name, options) => commands.set(name, options),
     getCommands: () => [...commands.keys()].map((name) => ({ name, source: "extension" })).concat(slashCommands),
     on(event, handler, options) {
@@ -70,6 +76,7 @@ export function fakePi() {
     slashCommands,
     entries,
     usage,
+    activeTools,
     // A preview, which omo sends to compose the next turn's system prompt, reaches
     // only the handlers registered with { previewSafe: true }, as in omo.
     async emit(event, payload, ctx) {

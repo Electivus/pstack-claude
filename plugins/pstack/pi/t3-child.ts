@@ -301,10 +301,10 @@ export async function cancelOrphan(orphan: T3Task | T3Request, graceMs: number, 
   }
 }
 
-type T3Record = { parentPid: number; t3TaskId?: string; t3RequestId?: string; agent: { description: string; t3ThreadId?: string } };
+type T3Record = { parentPid: number; t3TaskId?: string; t3RequestId?: string; t3Found?: T3Task; agent: { description: string; t3ThreadId?: string } };
 
-// The task that a repeated launch named, for the later looks at that record, since a repeat that T3 Code does not recognise puts another notice in a thread.
-// It stays out of the record: a first launch's thread may hold only that notice, so a message to the agent must not resume there.
+// The task that a repeated launch named, until a look writes it to the record as t3Found, since a repeat that T3 Code does not recognise puts another notice in a thread.
+// It stays out of the agent's t3ThreadId: a first launch's thread may hold only that notice, so a message to the agent must not resume there.
 const found = new WeakMap<T3Record, T3Task>();
 
 export const t3Host = {
@@ -312,11 +312,15 @@ export const t3Host = {
     t3TaskId === undefined && t3RequestId === undefined ? "gone" : parentPid !== process.pid && alive(parentPid) ? "kept" : "orphan",
   reap: async (record: T3Record, graceMs: number): Promise<Reaped> => {
     const { t3TaskId, t3RequestId, agent } = record;
-    const task = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : found.get(record);
+    const task = t3TaskId && agent.t3ThreadId ? { taskId: t3TaskId, threadId: agent.t3ThreadId } : (record.t3Found ?? found.get(record));
     const orphan = task ?? (t3RequestId && { requestId: t3RequestId, title: agent.description, threadId: agent.t3ThreadId });
     return orphan ? cancelOrphan(orphan, graceMs, (named) => found.set(record, named)) : "orphan";
   },
   notEnded: ({ t3TaskId, t3RequestId }: T3Record): string => `T3 Code task ${t3TaskId ?? `of launch request ${t3RequestId}`} has not been cancelled`,
+  learned: <R extends T3Record>(record: R): R | undefined => {
+    const task = record.t3Found ? undefined : found.get(record);
+    return task && { ...record, t3Found: { taskId: task.taskId, threadId: task.threadId } };
+  },
 };
 
 async function settled(mcp: T3Mcp, threadId: string, runId?: string, signal?: AbortSignal): Promise<void> {
