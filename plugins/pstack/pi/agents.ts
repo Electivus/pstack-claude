@@ -70,6 +70,9 @@ const runningSchema = Type.Object({
   host: Type.Optional(hostSchema),
   t3TaskId: Type.Optional(Type.String()),
   t3RequestId: Type.Optional(Type.String()),
+  // The task that a restored session's repeat of that request named, so a session restored again repeats only the cancel.
+  // Its thread is not the agent's: a first launch's repeat may have started a thread that holds only pstack's notice.
+  t3Found: Type.Optional(Type.Object({ taskId: Type.String(), threadId: Type.String() })),
 });
 const endedSchema = Type.Object({
   agent: identitySchema,
@@ -211,6 +214,8 @@ interface HostPolicy {
   fate(record: RunningRecord): Fate;
   reap(record: RunningRecord, killGraceMs: number): Promise<Reaped>;
   notEnded(record: RunningRecord): string;
+  // The record with what an earlier reap of it learned, when the record lacks that.
+  learned?(record: RunningRecord): RunningRecord | undefined;
 }
 
 // A process host's run is the process the record names by pid and start time. An
@@ -598,15 +603,19 @@ export class AgentRunner {
     if (fate === "kept" && state.kind === "remote") return state;
     if (fate !== "gone") {
       if (state.kind === "interrupted") return state;
+      // A reap may end after the session is replaced, so this look, not the reap, writes what it learned.
+      const learned = fate === "orphan" ? hostOf(record).learned?.(record) : undefined;
+      if (learned) this.persist(learned);
+      const current = learned ?? record;
       const restored: AgentState = {
         kind: fate === "orphan" ? "interrupted" : "unverified",
-        record,
+        record: current,
       };
       this.agents.set(record.agent.id, restored);
       if (restored.kind === "interrupted") {
-        void hostOf(record).reap(record, this.settings.killGraceMs).then((next) => {
+        void hostOf(record).reap(current, this.settings.killGraceMs).then((next) => {
           if (this.agents.get(record.agent.id) === restored) {
-            this.agents.set(record.agent.id, { kind: "unverified", record, gone: typeof next !== "string" ? next.gaveUp : next === "gone" ? INTERRUPTED : undefined });
+            this.agents.set(record.agent.id, { kind: "unverified", record: current, gone: typeof next !== "string" ? next.gaveUp : next === "gone" ? INTERRUPTED : undefined });
           }
         });
       }
