@@ -51,6 +51,9 @@ function pages() {
     user("brief", text("Agent brief: echo A"), { session_id: SESSION, ...agent("a1b05b37720c73038") }),
     assistant("agent-bash", "Bash", agent("a1b05b37720c73038")),
     result("agent-bash", agent("a1b05b37720c73038")),
+    user("agent-reminder", text("<system-reminder>Subagent reminder</system-reminder>"), { isSynthetic: true, ...agent("a1b05b37720c73038") }),
+    event("system", "agent-boundary", { subtype: "compact_boundary", session_id: SESSION, ...agent("a1b05b37720c73038") }),
+    user("agent-summary", text("Subagent summary"), { isSynthetic: true, ...agent("a1b05b37720c73038") }),
     assistant("agent-report", "SubagentHandback", agent("a1b05b37720c73038")),
     result("launch"),
   ];
@@ -114,7 +117,9 @@ test("rebuilds the session and each subagent in Claude Code's flat layout", () =
   expect(session.find((record) => record.uuid === "prompt").isMeta).toBeUndefined();
 
   const subagent = records(child);
-  expect(subagent.map((record) => record.uuid)).toEqual(["brief", "agent-bash", "agent-bash-result", "agent-report"]);
+  expect(subagent.map((record) => record.uuid)).toEqual(["brief", "agent-bash", "agent-bash-result", "agent-reminder", "agent-boundary", "agent-summary", "agent-report"]);
+  expect(subagent.find((record) => record.uuid === "agent-reminder").isMeta).toBe(true);
+  expect(subagent.find((record) => record.uuid === "agent-summary")).toMatchObject({ isCompactSummary: true });
   expect(subagent.every((record) => record.isSidechain === true && record.agentId === "a1b05b37720c73038")).toBe(true);
 });
 
@@ -127,6 +132,12 @@ test("the reflect scripts read the rebuilt transcript as a local one", () => {
   const found = run("find-transcript.mjs", out, "Run the test with subagents");
   expect(found.status).toBe(0);
   expect(found.stdout.trim().split("\n")).toEqual([main, join(out, SESSION, "subagents", "agent-a1b05b37720c73038.jsonl")]);
+
+  const childIndex = run("index-transcript.mjs", join(out, SESSION, "subagents", "agent-a1b05b37720c73038.jsonl"));
+  expect(childIndex.stdout.trim().split("\n").slice(0, -1).map((line) => JSON.parse(line))).toEqual([
+    { type: "prompt", line: 1, text: "Agent brief: echo A" },
+    { type: "compaction", line: 6, text: "Subagent summary" },
+  ]);
 
   const index = run("index-transcript.mjs", main);
   expect(index.status).toBe(0);

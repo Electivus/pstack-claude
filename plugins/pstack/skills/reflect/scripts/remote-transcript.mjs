@@ -18,7 +18,8 @@
 // session id most events carry. A compaction summary, which the API marks only
 // `isSynthetic` after a `compact_boundary` system event, gains
 // `isCompactSummary`. Any other synthetic user message, such as a harness
-// reminder, gains `isMeta`, as Claude Code marks the messages it injects.
+// reminder, gains `isMeta`, as Claude Code marks the messages it injects. Each
+// subagent's stream is marked the same way, with its own compactions.
 // Prints the transcript's path and then its subagents', one per line, as
 // find-transcript.mjs prints a local session. Exits 1 when no page holds a
 // user or assistant event, and warns on stderr when every page says older
@@ -86,35 +87,37 @@ export function convert(pages) {
   const common = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
   const id = idOf(common, "session");
   const session = { id, main: [], agents: new Map() };
-  let afterBoundary = false;
+  // Each stream, the session's and each subagent's, has its own compactions.
+  const streams = new Map([[null, { records: session.main, afterBoundary: false }]]);
   for (const event of events) {
     const { kind, fields, uuid } = event;
     const timestamp = fields.timestamp ?? event.created;
-    const agent = typeof fields.agent_id === "string" ? fields.agent_id : null;
+    const agent = typeof fields.agent_id === "string" ? idOf(fields.agent_id, undefined) : null;
+    if (agent === undefined) continue;
+    if (!streams.has(agent)) {
+      session.agents.set(agent, []);
+      streams.set(agent, { records: session.agents.get(agent), afterBoundary: false });
+    }
+    const stream = streams.get(agent);
+    const tags = agent ? { isSidechain: true, agentId: agent } : {};
 
     if (kind === "system") {
-      if (fields.subtype === "compact_boundary" && !agent) {
-        session.main.push({ ...fields, type: "system", uuid, timestamp });
-        afterBoundary = true;
+      if (fields.subtype === "compact_boundary") {
+        stream.records.push({ ...fields, type: "system", uuid, timestamp, ...tags });
+        stream.afterBoundary = true;
       }
       continue;
     }
 
-    const record = { ...fields, type: kind, uuid, timestamp, sessionId: id };
-    if (agent) {
-      const agentId = idOf(agent, null);
-      if (!agentId) continue;
-      if (!session.agents.has(agentId)) session.agents.set(agentId, []);
-      session.agents.get(agentId).push({ ...record, isSidechain: true, agentId });
-      continue;
-    }
+    const record = { ...fields, type: kind, uuid, timestamp, sessionId: id, ...tags };
     if (kind === "user" && fields.isSynthetic === true) {
-      if (afterBoundary) record.isCompactSummary = true;
+      if (stream.afterBoundary) record.isCompactSummary = true;
       else record.isMeta = true;
     }
-    if (kind === "user" && !isToolResult(fields)) afterBoundary = false;
-    session.main.push(record);
+    if (kind === "user" && !isToolResult(fields)) stream.afterBoundary = false;
+    stream.records.push(record);
   }
+  for (const [agent, records] of session.agents) if (!records.length) session.agents.delete(agent);
   return session;
 }
 
