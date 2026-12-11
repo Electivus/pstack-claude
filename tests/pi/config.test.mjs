@@ -42,6 +42,16 @@ test.each(["minimax", "minimax-cn"])("MiniMax aliases stay on %s across Pi catal
   expect(resolveModel("fable", settings, sheet, parent, catalog)).toBe("custom/model");
 });
 
+test.each(["github-copilot", "github-copilot-compat"])("Claude aliases stay on %s instead of falling back to anthropic", (provider) => {
+  const settings = defaultSettings(() => 0);
+  const parent = `${provider}/gpt-6.1-sol`;
+  const catalog = { find: () => undefined };
+  for (const [alias, id] of [["opus", "claude-opus-5.5"], ["fable", "claude-fable-5.2"], ["sonnet", "claude-sonnet-5.5"], ["haiku", "claude-haiku-5.5"]]) {
+    expect(resolveModel(alias, settings, undefined, parent, catalog)).toBe(`${provider}/${id}`);
+  }
+  expect(resolveModel("opus", settings, parseSheet("pi models: opus=custom/model"), parent, catalog)).toBe("custom/model");
+});
+
 test.each(["openai", "openai-codex"])("OpenAI aliases prefer the 6.2 model in %s when its catalog lists it", (provider) => {
   const settings = defaultSettings(() => 0);
   const parent = `${provider}/parent`;

@@ -22,6 +22,19 @@ const assistantEndLine = Type.Object({
   type: Type.Literal("message_end"),
   message: Type.Object({ role: Type.Literal("assistant"), content: Type.Array(Type.Unknown()), stopReason: Type.Optional(Type.Unknown()) }),
 });
+// The model and token counts of one assistant message, read only when every
+// field is there: a message without them adds nothing to the run's usage.
+const usageCost = Type.Object({ input: Type.Number(), output: Type.Number(), cacheRead: Type.Number(), cacheWrite: Type.Number(), total: Type.Number() });
+const usageFields = Type.Object({
+  input: Type.Number(),
+  output: Type.Number(),
+  cacheRead: Type.Number(),
+  cacheWrite: Type.Number(),
+  totalTokens: Type.Number(),
+  cost: usageCost,
+});
+const billedMessage = Type.Object({ provider: Type.String(), model: Type.String(), usage: usageFields });
+export type RunTokens = Static<typeof usageFields>;
 const textPart = Type.Object({ type: Type.Literal("text"), text: Type.String() });
 const failedMessage = Type.Object({ errorMessage: Type.String() });
 const settledLine = Type.Object({ type: Type.Literal("agent_settled") });
@@ -43,6 +56,32 @@ export interface ChildExit {
   errorMessage: string;
   stderr: string;
   interruption?: string;
+  // What the run's assistant messages used, summed per model. Only an RPC
+  // child reads it; another host leaves it out.
+  usage?: RunUsage[];
+}
+
+export interface RunUsage {
+  provider: string;
+  model: string;
+  usage: RunTokens;
+}
+
+function addTokens(sum: RunTokens, more: RunTokens): RunTokens {
+  return {
+    input: sum.input + more.input,
+    output: sum.output + more.output,
+    cacheRead: sum.cacheRead + more.cacheRead,
+    cacheWrite: sum.cacheWrite + more.cacheWrite,
+    totalTokens: sum.totalTokens + more.totalTokens,
+    cost: {
+      input: sum.cost.input + more.cost.input,
+      output: sum.cost.output + more.cost.output,
+      cacheRead: sum.cost.cacheRead + more.cost.cacheRead,
+      cacheWrite: sum.cost.cacheWrite + more.cost.cacheWrite,
+      total: sum.cost.total + more.cost.total,
+    },
+  };
 }
 
 export interface HostCheckout {
@@ -102,6 +141,7 @@ export class PiChild {
   private finalText = "";
   private errorMessage = "";
   private stderr = "";
+  private readonly usage = new Map<string, RunUsage>();
   private latest?: Activity;
   // Tool calls from one message can run in parallel; only the end of the call
   // shown ends it.
@@ -130,7 +170,14 @@ export class PiChild {
         if (spawnError) this.errorMessage = spawnError.message;
         for (const settle of this.pending.values()) settle(undefined);
         this.pending.clear();
-        resolve({ exitCode: spawnError ? null : exitCode, settled: this.settled, finalText: this.finalText, errorMessage: this.errorMessage, stderr: this.stderr });
+        resolve({
+          exitCode: spawnError ? null : exitCode,
+          settled: this.settled,
+          finalText: this.finalText,
+          errorMessage: this.errorMessage,
+          stderr: this.stderr,
+          usage: [...this.usage.values()],
+        });
       };
       this.proc.on("error", finish);
       // A process holding the pipes open after pi exited must not keep the
@@ -159,6 +206,14 @@ export class PiChild {
       } else return;
       this.close();
     });
+  }
+
+  private addUsage({ provider, model, usage }: RunUsage): void {
+    const key = `${provider}/${model}`;
+    const { input, output, cacheRead, cacheWrite, totalTokens, cost } = usage;
+    const tokens = { input, output, cacheRead, cacheWrite, totalTokens, cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite, total: cost.total } };
+    const sum = this.usage.get(key);
+    this.usage.set(key, { provider, model, usage: sum ? addTokens(sum.usage, tokens) : tokens });
   }
 
   get activity(): Activity | undefined {
@@ -246,6 +301,7 @@ export class PiChild {
       // A tool-call-only message is normal mid-run and the next text clears
       // the note; a run that ends on one has no answer, only earlier text.
       const { message } = parsed;
+      if (Value.Check(billedMessage, message)) this.addUsage(message);
       const text = assistantText(message.content);
       if (text) {
         this.finalText = text;

@@ -21,7 +21,7 @@ const models = loadModels();
 describe("committed models.json", () => {
   test("the pi block gives every available alias a model on each supported Pi provider", () => {
     expect(raw.pi.fallback).toBe("anthropic");
-    expect(Object.keys(raw.pi.models).sort()).toEqual(["anthropic", "minimax", "minimax-cn", "openai", "openai-codex"]);
+    expect(Object.keys(raw.pi.models).sort()).toEqual(["anthropic", "github-copilot", "github-copilot-compat", "minimax", "minimax-cn", "openai", "openai-codex"]);
     for (const table of Object.values(raw.pi.models)) {
       expect(Object.keys(table).sort()).toEqual([...models.available].sort());
     }
