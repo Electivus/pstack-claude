@@ -279,6 +279,8 @@ export class AgentRunner {
   private ui?: ExtensionContext["ui"];
   private ownSessionId?: string;
   private projectTrusted = false;
+  // The working directory whose sheet a resume reads, as a start reads its call's.
+  private sessionCwd?: string;
 
   constructor(
     private readonly pi: ExtensionAPI,
@@ -296,6 +298,7 @@ export class AgentRunner {
     // Claude Code subagents without an effort run at their definition's effort, else the session's.
     const effort = params.effort ?? def.effort;
     const thinking = effort === undefined ? this.pi.getThinkingLevel() : fromAgentFile(def.file, params.effort, () => checkEffort(effort, this.settings));
+    this.refuseOverLimit(sheet?.agentLimit);
 
     const id = `a${randomBytes(8).toString("hex")}`;
     const state = join(this.settings.agentDir, PSTACK_STATE_DIR, ctx.sessionManager.getSessionId());
@@ -329,8 +332,24 @@ export class AgentRunner {
       hostWorktree: hostIsolates ? {} : undefined,
       startedAt: now(),
     };
+    // Checked again with nothing awaited before the launch, which registers the agent at once:
+    // a start that waited on the Orca host above would otherwise miss another start's launch.
+    this.refuseOverLimit(sheet?.agentLimit);
     this.attachSession(ctx);
     return this.launch(identity, params.prompt, params.run_in_background === true);
+  }
+
+  // A pi agent limit: line caps the agents this session runs at once. A start or a
+  // resume past it is refused before anything is written, so the model waits for
+  // a completion notice or stops an agent; a message to a running one still steers it.
+  // A restored agent that has not ended counts too, such as one still running under
+  // the pi process that launched it; a fresh look frees the slot of one that has ended.
+  private refuseOverLimit(limit: number | undefined): void {
+    if (limit === undefined) return;
+    const running = [...this.agents.values()].filter((state) => this.refreshRestored(state).kind !== "ended").length;
+    if (running >= limit) {
+      throw new Error(`${running} agent${running === 1 ? " is" : "s are"} running, the most the sheet's pi agent limit allows (${limit}). Wait for one to finish, or stop one, before starting another.`);
+    }
   }
 
   private launch(identity: AgentIdentity, prompt: string, background: boolean): RunningRecord {
@@ -447,6 +466,7 @@ export class AgentRunner {
   // send_message before any agent call.
   attachSession(ctx: ExtensionContext): void {
     this.ownSessionId = ctx.sessionManager.getSessionId();
+    this.sessionCwd = ctx.cwd;
     this.projectTrusted = ctx.isProjectTrusted?.() ?? false;
     if (ctx.hasUI && this.settings.depth === 0) this.ui = ctx.ui;
   }
@@ -578,6 +598,7 @@ export class AgentRunner {
       await run.done;
       if (run.ending) throw new Error(`Agent ${id} was stopped before it read the message; it was not delivered.`);
     }
+    this.refuseOverLimit(readSheet(this.settings.agentDir, this.sessionCwd)?.agentLimit);
     return { record: this.launch(this.find(id).record.agent, message, true), running: false };
   }
 

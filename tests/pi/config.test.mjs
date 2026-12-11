@@ -98,6 +98,14 @@ test("only an exact pi agent tools: off line turns the agent tools off", () => {
   }
 });
 
+test("a pi agent limit: line with a whole number of 1 or more caps the agents, and the last one wins", () => {
+  expect(parseSheet("bug-fix: opus\r\npi agent limit: 3\r\n").agentLimit).toBe(3);
+  expect(parseSheet("pi agent limit: 3\npi agent limit: 12\n").agentLimit).toBe(12);
+  for (const sheet of ["bug-fix: opus\n", "pi agent limit: 0\n", "pi agent limit: -1\n", "pi agent limit: 2.5\n", "pi agent limit: 3 \n", "pi agent limit: three\n", "agent limit: 3\n"]) {
+    expect({ sheet, limit: parseSheet(sheet).agentLimit }).toEqual({ sheet, limit: undefined });
+  }
+});
+
 test("only an exact pi skills: compact line leaves the principle skills out of the listing", () => {
   expect(parseSheet("bug-fix: opus\r\npi skills: compact\r\n").skillsCompact).toBe(true);
   for (const sheet of ["bug-fix: opus\n", "pi skills: full\n", "pi skills: compact \n", "skills: compact\n", "pi agent tools: off\n"]) {

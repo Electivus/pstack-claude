@@ -6,6 +6,35 @@ import { alive, listAgents, resultText, sleep, useWorld, waitFor } from "./harne
 
 const setup = useWorld();
 
+describe("pi agent limit", () => {
+  test("pi agent limit: 1 refuses a start or a resume while one agent runs, and lets either through once none does", async () => {
+    const { w, pi, ctx } = setup({
+      sheet: "pi agent limit: 1\n",
+      script: { byPrompt: { slow: [{ awaitMessage: 3000 }, { reply: "slow done" }] }, default: [{ reply: "got ${prompt}" }] },
+    });
+    await pi.call("agent", { description: "first", prompt: "slow", run_in_background: true }, ctx);
+    await w.until("invocation");
+    const refused = await pi.call("agent", { description: "second", prompt: "quick" }, ctx).catch((e) => e);
+    expect(refused.message).toContain("the most the sheet's pi agent limit allows (1)");
+    expect(w.invocations()).toHaveLength(1);
+
+    // A message to the running agent steers it; the limit does not apply.
+    await pi.call("send_message", { to: "first", message: "finish" }, ctx);
+    await waitFor(() => pi.messages.length === 1);
+    const second = await pi.call("agent", { description: "second", prompt: "slow", run_in_background: true }, ctx);
+    await waitFor(() => w.invocations().length === 2);
+    const resume = await pi.call("send_message", { to: "first", message: "again" }, ctx).catch((e) => e);
+    expect(resume.message).toContain("pi agent limit allows (1)");
+    expect(w.invocations()).toHaveLength(2);
+
+    await pi.call("send_message", { to: second.details.agentId, message: "finish" }, ctx);
+    await waitFor(() => pi.messages.length === 2);
+    await pi.call("send_message", { to: "first", message: "again" }, ctx);
+    await waitFor(() => pi.messages.length === 3);
+    expect(pi.messages[2].message.content).toContain("got again");
+  });
+});
+
 describe("send_message", () => {
   test("resumes a finished agent in the same session, model, and thinking, in the background", async () => {
     const { w, pi, ctx } = setup({ script: { default: [{ reply: "seen: ${history}; now: ${prompt}" }] } });
