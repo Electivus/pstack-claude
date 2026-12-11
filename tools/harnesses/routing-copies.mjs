@@ -2,8 +2,7 @@
 // carry their own copy of the mandate. The generator stamps each copy's routing
 // block from the mandate, with each skill named by `skill`. Upstream's generator
 // stamps the criteria bullets of the hooks/ copies; this also keeps the
-// direct-entry skill list and the paragraph on skills that load only when
-// typed, and reaches the VS Code rule outside hooks/.
+// direct-entry skill list, and reaches the VS Code rule outside hooks/.
 import { code, PLUGIN } from "../plugin.mjs";
 import { VSCODE_ROUTING_RULE } from "./vscode-local.mjs";
 
@@ -19,15 +18,14 @@ export const ROUTING_COPIES = [
 export const ROUTING_MANDATE = `${PLUGIN}/hooks/session-start-context.md`;
 const ROUTING_OPEN = "when a task meets any of these:";
 const ROUTING_DIRECT = "When the intent is already specific";
-const ROUTING_CLOSE = "Most pstack skills load only when";
 
 // The block every copy shares with the mandate: the lines after the one that
-// ends with ROUTING_OPEN, through the line that starts with ROUTING_CLOSE.
+// ends with ROUTING_OPEN, through the direct-entry line.
 function routingBlock(lines, file) {
   const open = lines.findIndex((line) => line.endsWith(ROUTING_OPEN));
-  const close = lines.findIndex((line, i) => open !== -1 && i > open && line.startsWith(ROUTING_CLOSE));
+  const close = lines.findIndex((line, i) => open !== -1 && i > open && line.startsWith(ROUTING_DIRECT));
   if (close === -1) {
-    throw new Error(`${file}: no routing block from a line ending "${ROUTING_OPEN}" to a line starting "${ROUTING_CLOSE}"`);
+    throw new Error(`${file}: no routing block from a line ending "${ROUTING_OPEN}" to a line starting "${ROUTING_DIRECT}"`);
   }
   return [open + 1, close + 1];
 }

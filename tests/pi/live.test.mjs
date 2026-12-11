@@ -273,7 +273,7 @@ suite("pstack on live pi", () => {
   test(
     "skill in prompt: a pstack:poteto-agent child answers from poteto-mode's SKILL.md without a tool call",
     async () => {
-      // No principle skill is in the child's skill list, so only SKILL.md names the one under its Meta heading.
+      // The child's skill list names every principle skill, and only SKILL.md says which one sits under its Meta heading.
       const principle = /\*\*Meta\*\*\n\n- \*\*([^*]+?)\.\*\*/.exec(agentBody("skills/poteto-mode/SKILL.md"))[1];
       await withParent(async (parent) => {
         await parent.run(

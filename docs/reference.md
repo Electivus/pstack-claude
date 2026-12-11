@@ -6,8 +6,6 @@ Start with the [README](../README.md) for installation and your first task.
 
 The package includes 69 skill directories: 45 public skills and 24 `principle-*` references. Claude Code uses `/pstack:<name>`, Pi uses `/skill:<name>`, and Muse lists each user-invocable skill as `/<name>`. In Codex, mention a skill with `$<name>`, such as `$poteto-mode`, or pick one from `/skills`.
 
-The skills keep the `disable-model-invocation: true` that Cursor's pstack ships, so Claude Code and Pi list 14 pstack skills to the model: `poteto-mode`, the six direct entries the routing hook names (`tdd`, `architect`, `how`, `why`, `arena`, `interrogate`), and the skills Cursor leaves unflagged (`setup-pstack` and the six cursor-team-kit skills). Every other skill runs when you type it, or when another pstack skill reads it by path, so its description stays out of each session's context.
-
 Find each skill's instructions in the [skills tree](../plugins/pstack/skills/).
 
 | command | use it when |

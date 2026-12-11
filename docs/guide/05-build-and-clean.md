@@ -52,7 +52,7 @@ In context, that's enough. [`/tdd`](../../plugins/pstack/skills/tdd/SKILL.md) wr
 
 ## Load the TypeScript rules by name
 
-[`typescript-best-practices`](../../plugins/pstack/skills/typescript-best-practices/SKILL.md) turns the type-system principles into concrete rules: discriminated unions, `unknown` at boundaries, exhaustive variants, schema-derived types. It doesn't load on its own, so type `/typescript-best-practices` when a task touches `.ts` or `.tsx` files.
+[`typescript-best-practices`](../../plugins/pstack/skills/typescript-best-practices/SKILL.md) turns the type-system principles into concrete rules: discriminated unions, `unknown` at boundaries, exhaustive variants, schema-derived types. Its `paths` field activates it when a task touches `.ts` or `.tsx` files, and typing `/typescript-best-practices` loads it at any time.
 
 ## Clean before you commit
 
