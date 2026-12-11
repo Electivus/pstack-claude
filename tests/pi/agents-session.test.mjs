@@ -416,6 +416,21 @@ describe("registry", () => {
     expect(alive(w.invocations()[0].pid)).toBe(true);
   });
 
+  test("pi agent limit counts an agent still running under another live pi process, and frees its slot once that agent's process is gone", async () => {
+    const { w, ctx, entries } = await otherPi({ sheet: "pi agent limit: 1\n" });
+    const [theirs] = w.invocations();
+
+    const resumed = await restore(w, entries);
+    const refused = await resumed.call("agent", { description: "mine", prompt: "x", run_in_background: true }, ctx).catch((e) => e);
+    expect(refused.message).toContain("the most the sheet's pi agent limit allows (1)");
+    expect(w.invocations()).toHaveLength(1);
+
+    process.kill(theirs.pid, "SIGKILL");
+    await waitFor(() => !alive(theirs.pid));
+    await resumed.call("agent", { description: "mine", prompt: "x", run_in_background: true }, ctx);
+    await waitFor(() => w.invocations().length === 2);
+  });
+
   test("a restored record whose own process is gone, or whose pid now belongs to another process, is stopped though the pid recorded as its launching pi is alive", async () => {
     const { w, pi, ctx } = setup();
     await pi.call("agent", { description: "sound", prompt: "x" }, ctx);

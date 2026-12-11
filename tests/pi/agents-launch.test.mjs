@@ -413,6 +413,17 @@ describe("pi agent host: orca", () => {
     expect(pi.entries.at(-1).data.status).toBe("completed");
   });
 
+  test("pi agent limit: 1 holds for two starts that wait on Orca at the same time", async () => {
+    const { w, pi, ctx } = setup({ sheet: `${sheet}pi agent limit: 1\n`, settings: tabPi });
+    // Both starts pass the first check before either launches, since each waits on Orca first.
+    script(w, { startDelay: 1500 });
+    const results = await withEnv(inOrca(w), () => Promise.allSettled(["one", "two"].map((name) => pi.call("agent", { description: name, prompt: name, run_in_background: true }, ctx))));
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(results.find((r) => r.status === "rejected").reason.message).toContain("the most the sheet's pi agent limit allows (1)");
+    await waitFor(() => pi.messages.length === 1);
+    expect(callsOf(w, "terminal create")).toHaveLength(1);
+  });
+
   test("an orca tab's pi gets a pstack:poteto-agent's system prompt, poteto-mode's SKILL.md included", async () => {
     const { w, pi, ctx } = setup({ sheet, settings: tabPi });
     await withEnv(inOrca(w), () => pi.call("agent", { description: "p", prompt: "hello", subagent_type: "pstack:poteto-agent" }, ctx));
