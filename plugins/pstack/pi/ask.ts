@@ -45,10 +45,20 @@ async function ask(ui: Ui, q: Question, signal: AbortSignal | undefined): Promis
   }
 }
 
+export const ASK_TOOL = "ask_user_question";
+
 // model-only exposure keeps the tool declared under codemode.mode "only".
 export function registerAsk(pi: ExtensionAPI, oneShot: OneShot): void {
+  // Without a UI, and in a child agent, every call could only fail, so the
+  // tool leaves the session's active tools and the model never spends a turn
+  // on it. execute below still refuses a call that gets through.
+  pi.on("session_start", async (_event, ctx) => {
+    if (ctx.hasUI && !oneShot.exits(ctx)) return;
+    const active = pi.getActiveTools();
+    if (active.includes(ASK_TOOL)) pi.setActiveTools(active.filter((name) => name !== ASK_TOOL));
+  });
   pi.registerTool({
-    name: "ask_user_question",
+    name: ASK_TOOL,
     label: "Ask user",
     exposure: "model-only",
     description:
