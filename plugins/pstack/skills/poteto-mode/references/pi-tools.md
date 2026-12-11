@@ -56,14 +56,16 @@ poteto-mode's Subagents section applies on Pi through the `agent` tool:
 
 Skills name models by the Claude aliases in their Models sections. On Pi, pass the alias as the `agent` tool's `model`. The table lists the catalog-compatible defaults for the provider the session's current model comes from. Other providers use the `anthropic` column.
 
-| Alias | `anthropic` | `openai` | `openai-codex` |
-| --- | --- | --- | --- |
-| `opus` | `anthropic/claude-opus-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |
-| `fable` | `anthropic/claude-fable-5-2` | `openai/gpt-6-astra` | `openai-codex/gpt-6-astra` |
-| `sonnet` | `anthropic/claude-sonnet-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |
-| `haiku` | `anthropic/claude-haiku-5-5` | `openai/gpt-6-luna` | `openai-codex/gpt-6-luna` |
+| Alias | `anthropic` | `openai` | `openai-codex` | `minimax` | `minimax-cn` | `github-copilot` | `github-copilot-compat` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `opus` | `anthropic/claude-opus-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` | `minimax/MiniMax-M3` | `minimax-cn/MiniMax-M3` | `github-copilot/claude-opus-5.5` | `github-copilot-compat/claude-opus-5.5` |
+| `fable` | `anthropic/claude-fable-5-2` | `openai/gpt-6-astra` | `openai-codex/gpt-6-astra` | `minimax/MiniMax-M3` | `minimax-cn/MiniMax-M3` | `github-copilot/claude-fable-5.1` | `github-copilot-compat/claude-fable-5.1` |
+| `sonnet` | `anthropic/claude-sonnet-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` | `minimax/MiniMax-M3.1-Flash` | `minimax-cn/MiniMax-M3.1-Flash` | `github-copilot/claude-sonnet-5.5` | `github-copilot-compat/claude-sonnet-5.5` |
+| `haiku` | `anthropic/claude-haiku-5-5` | `openai/gpt-6-luna` | `openai-codex/gpt-6-luna` | `minimax/MiniMax-M3.1-Flash` | `minimax-cn/MiniMax-M3.1-Flash` | `github-copilot/claude-haiku-5.5` | `github-copilot-compat/claude-haiku-5.5` |
 
-On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`), worker (`gpt-6.2-sol` for `sonnet`), or strongest model (`gpt-6.2-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table.
+On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`), worker (`gpt-6.2-sol` for `sonnet`), or strongest model (`gpt-6.2-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table. For the strongest alias (`fable`), both MiniMax providers use `MiniMax-M4` when the session's model registry lists it, and the ID in the table otherwise.
+
+A session on GitHub Copilot gets the Claude models of its Copilot plan, with the dotted IDs of Pi's Copilot catalog. The `github-copilot-compat` provider of the `pi-github-copilot-compat` extension has a table with the same IDs under its own provider name, because that extension lists the account's Chat Completions models by those IDs. Both Copilot providers first look for `claude-fable-5.2` for `fable` in the session's model registry, and use the ID in the table when it is absent, as with a Pi whose catalog predates it. A model that the Copilot plan or the organization's model policy turns off fails at the call, and a `pi models:` line points the alias elsewhere.
 
 Pi warns that Anthropic bills Claude used through Pi per token, as extra usage, even on a Claude subscription. Pi shows that warning only in interactive mode, never for the `pi --mode rpc` children the `agent` tool runs.
 

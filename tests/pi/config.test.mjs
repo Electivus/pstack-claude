@@ -43,6 +43,34 @@ test("with no directory given, the agent directory is Pi's own, read on each use
   }
 });
 
+test.each(["minimax", "minimax-cn"])("MiniMax aliases stay on %s across Pi catalog versions", (provider) => {
+  const settings = defaultSettings(() => 0);
+  const parent = `${provider}/parent`;
+  const catalog = { find: (p, id) => p === provider && id === "MiniMax-M4" ? { id } : undefined };
+  const oldCatalog = { find: () => undefined };
+  expect(resolveModel("fable", settings, undefined, parent, catalog)).toBe(`${provider}/MiniMax-M4`);
+  expect(resolveModel("fable", settings, undefined, parent, oldCatalog)).toBe(`${provider}/MiniMax-M3`);
+  expect(resolveModel("opus", settings, undefined, parent, catalog)).toBe(`${provider}/MiniMax-M3`);
+  for (const alias of ["sonnet", "haiku"]) {
+    expect(resolveModel(alias, settings, undefined, parent, catalog)).toBe(`${provider}/MiniMax-M3.1-Flash`);
+  }
+  const sheet = parseSheet("pi models: fable=custom/model");
+  expect(resolveModel("fable", settings, sheet, parent, catalog)).toBe("custom/model");
+});
+
+test.each(["github-copilot", "github-copilot-compat"])("Claude aliases stay on %s instead of falling back to anthropic", (provider) => {
+  const settings = defaultSettings(() => 0);
+  const parent = `${provider}/gpt-6.1-sol`;
+  const catalog = { find: () => undefined };
+  for (const [alias, id] of [["opus", "claude-opus-5.5"], ["fable", "claude-fable-5.1"], ["sonnet", "claude-sonnet-5.5"], ["haiku", "claude-haiku-5.5"]]) {
+    expect(resolveModel(alias, settings, undefined, parent, catalog)).toBe(`${provider}/${id}`);
+  }
+  // A catalog that lists Fable 5.2 gets it; Pi 1.5.1's Copilot catalog stops at 5.1.
+  const newer = { find: (p, id) => (p === provider && id === "claude-fable-5.2" ? { id } : undefined) };
+  expect(resolveModel("fable", settings, undefined, parent, newer)).toBe(`${provider}/claude-fable-5.2`);
+  expect(resolveModel("opus", settings, parseSheet("pi models: opus=custom/model"), parent, catalog)).toBe("custom/model");
+});
+
 test.each(["openai", "openai-codex"])("OpenAI aliases prefer the 6.2 model in %s when its catalog lists it", (provider) => {
   const settings = defaultSettings(() => 0);
   const parent = `${provider}/parent`;
