@@ -43,12 +43,15 @@ export const TERMS = [
   { term: "`loop`", also: ["/loop"], row: "`loop`" },
   { term: "~/.claude/orchestrate", row: "orchestrate/" },
   { term: "mcp__", row: "mcp__" },
+  { term: "agent-<id>.meta.json", row: "agent-<id>.meta.json" },
 ];
 
 const MCP_DESKTOP_ONLY = "the skills name one `mcp__` tool, `mcp__ccd_turn__update_plan`, and only for the Claude desktop app";
 const noStore = (runtime) =>
   `autopilot-full keeps its program store under \`~/.claude/orchestrate/<slug>/\`, and nothing here says where ${runtime} keeps it`;
 const noSkillsFolder = (mapping, runtime) => `${mapping} names no folder ${runtime} loads project skills from`;
+const noSpawnDescription = (mapping, runtime) =>
+  `${mapping} names no place ${runtime} keeps the description of the call that started a subagent, as Claude Code's \`agent-<id>.meta.json\` does`;
 const noPluginDev = (mapping, runtime) => `${mapping} does not say whether ${runtime} can load the Claude Code plugin \`plugin-dev:skill-development\``;
 
 // Per RUNTIMES row: `words` a mapping carries for a term in the runtime's own
@@ -60,11 +63,12 @@ export const DECLARED = {
       ".claude/skills": "freehand-tools.md gives Freehand's own project and user skill directories",
       "~/.claude/orchestrate": noStore("Freehand"),
       mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json": noSpawnDescription("freehand-tools.md", "Freehand"),
     },
   },
   Codex: {
     words: { "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects": "`claude-project-dir.mjs`" },
-    unmapped: { mcp__: MCP_DESKTOP_ONLY },
+    unmapped: { mcp__: MCP_DESKTOP_ONLY, "agent-<id>.meta.json": noSpawnDescription("codex-tools.md", "Codex") },
   },
   Pi: { unmapped: { "~/.claude/orchestrate": noStore("Pi"), mcp__: MCP_DESKTOP_ONLY } },
   "GitHub Copilot": {
@@ -77,18 +81,30 @@ export const DECLARED = {
       "pstack:comment-sicko": "`pstack:comment-sicko`",
       "general-purpose": "`general-purpose`",
     },
+    unmapped: { "agent-<id>.meta.json": noSpawnDescription("copilot-tools.md", "GitHub Copilot") },
   },
+  "VS Code Local agent": { unmapped: { "agent-<id>.meta.json": noSpawnDescription("vscode-local-tools.md", "VS Code Local agent") } },
   Muse: {
     words: { "the `Agent` tool": "the `Agent`/`Task` tool", "pstack:poteto-agent": "`pstack:poteto-agent`" },
-    unmapped: { "~/.claude/orchestrate": noStore("Muse"), mcp__: MCP_DESKTOP_ONLY },
+    unmapped: {
+      "~/.claude/orchestrate": noStore("Muse"),
+      mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json": noSpawnDescription("muse-tools.md", "Muse"),
+    },
   },
   "MiniMax Code": {
     words: { "`loop`": "`self_reminder`, set again after each check", "pstack:poteto-agent": "`pstack:poteto-agent`" },
-    unmapped: { "~/.claude/orchestrate": noStore("MiniMax Code") },
+    unmapped: {
+      "~/.claude/orchestrate": noStore("MiniMax Code"),
+      "agent-<id>.meta.json": noSpawnDescription("minimax-tools.md", "MiniMax Code"),
+    },
   },
   Antigravity: {
     words: { "`loop`": "Use the `schedule` tool", "pstack:poteto-agent": "`pstack:poteto-agent`", ".claude/skills": "`.claude/skills/`" },
-    unmapped: { "~/.claude/orchestrate": noStore("Antigravity") },
+    unmapped: {
+      "~/.claude/orchestrate": noStore("Antigravity"),
+      "agent-<id>.meta.json": noSpawnDescription("agy-tools.md", "Antigravity"),
+    },
   },
   OMP: {
     words: {
@@ -97,11 +113,19 @@ export const DECLARED = {
       "pstack:comment-sicko": "`/references/agents/comment-sicko.md`",
       ".claude/skills": "`.claude/skills`",
     },
-    unmapped: { "~/.claude/orchestrate": noStore("OMP"), mcp__: MCP_DESKTOP_ONLY },
+    unmapped: {
+      "~/.claude/orchestrate": noStore("OMP"),
+      mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json": noSpawnDescription("omp-tools.md", "OMP"),
+    },
   },
   "Kimi Code CLI": {
     words: { "`loop`": "`CronCreate`", "the `Skill` tool": "the `Skill` tool", "the `Agent` tool": "the `Agent`/`Task` tool" },
-    unmapped: { "~/.claude/orchestrate": noStore("Kimi Code CLI"), mcp__: MCP_DESKTOP_ONLY },
+    unmapped: {
+      "~/.claude/orchestrate": noStore("Kimi Code CLI"),
+      mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json": noSpawnDescription("kimi-tools.md", "Kimi Code CLI"),
+    },
   },
   "Grok Build": {
     words: { "pstack:poteto-agent": "`pstack:poteto-agent`" },
@@ -110,6 +134,7 @@ export const DECLARED = {
       "CLAUDE.md": "grok.md names no instruction file Grok Build reads in place of `CLAUDE.md`",
       ".claude/skills": noSkillsFolder("grok.md", "Grok Build"),
       "~/.claude/orchestrate": noStore("Grok Build"),
+      "agent-<id>.meta.json": noSpawnDescription("grok.md", "Grok Build"),
     },
   },
   "DeepSeek Harness": {
@@ -128,9 +153,16 @@ export const DECLARED = {
       "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects": "dsh-tools.md names no place DeepSeek Harness keeps session transcripts",
       "~/.claude/orchestrate": noStore("DeepSeek Harness"),
       mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json": noSpawnDescription("dsh-tools.md", "DeepSeek Harness"),
     },
   },
-  "OpenCode 2": { unmapped: { "~/.claude/orchestrate": noStore("OpenCode 2"), mcp__: MCP_DESKTOP_ONLY } },
+  "OpenCode 2": {
+    unmapped: {
+      "~/.claude/orchestrate": noStore("OpenCode 2"),
+      mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json": noSpawnDescription("opencode-tools.md", "OpenCode 2"),
+    },
+  },
   Vibe: {
     words: {
       AskUserQuestion: "`ask_user_question`",
@@ -148,6 +180,9 @@ export const DECLARED = {
       ".claude/skills": noSkillsFolder("vibe-tools.md", "Vibe"),
       "~/.claude/orchestrate": noStore("Vibe"),
       mcp__: MCP_DESKTOP_ONLY,
+      "agent-<id>.meta.json":
+        "vibe-tools.md names only a session's own `meta.json`, with its `title` and `working_directory`, and no place Vibe keeps " +
+        "the description of the call that started a subagent",
     },
   },
 };
@@ -200,36 +235,49 @@ describe("declared mapping coverage", () => {
     const pairs = RUNTIMES.flatMap((runtime) => Object.keys(DECLARED[runtime.name]?.unmapped ?? {}).map((term) => `${runtime.name}: ${term}`));
     expect(pairs).toEqual([
       "Codex: mcp__",
+      "Codex: agent-<id>.meta.json",
       "Pi: ~/.claude/orchestrate",
       "Pi: mcp__",
+      "GitHub Copilot: agent-<id>.meta.json",
+      "VS Code Local agent: agent-<id>.meta.json",
       "Muse: ~/.claude/orchestrate",
       "Muse: mcp__",
+      "Muse: agent-<id>.meta.json",
       "MiniMax Code: ~/.claude/orchestrate",
+      "MiniMax Code: agent-<id>.meta.json",
       "Antigravity: ~/.claude/orchestrate",
+      "Antigravity: agent-<id>.meta.json",
       "OMP: ~/.claude/orchestrate",
       "OMP: mcp__",
+      "OMP: agent-<id>.meta.json",
       "Kimi Code CLI: ~/.claude/orchestrate",
       "Kimi Code CLI: mcp__",
+      "Kimi Code CLI: agent-<id>.meta.json",
       "Grok Build: plugin-dev",
       "Grok Build: CLAUDE.md",
       "Grok Build: .claude/skills",
       "Grok Build: ~/.claude/orchestrate",
+      "Grok Build: agent-<id>.meta.json",
       "DeepSeek Harness: plugin-dev",
       "DeepSeek Harness: CLAUDE.md",
       "DeepSeek Harness: .claude/skills",
       "DeepSeek Harness: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects",
       "DeepSeek Harness: ~/.claude/orchestrate",
       "DeepSeek Harness: mcp__",
+      "DeepSeek Harness: agent-<id>.meta.json",
       "OpenCode 2: ~/.claude/orchestrate",
       "OpenCode 2: mcp__",
+      "OpenCode 2: agent-<id>.meta.json",
       "Vibe: plugin-dev",
       "Vibe: CLAUDE.md",
       "Vibe: .claude/skills",
       "Vibe: ~/.claude/orchestrate",
       "Vibe: mcp__",
+      "Vibe: agent-<id>.meta.json",
       "Freehand: .claude/skills",
       "Freehand: ~/.claude/orchestrate",
       "Freehand: mcp__",
+      "Freehand: agent-<id>.meta.json",
     ]);
   });
 });
