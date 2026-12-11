@@ -2,9 +2,17 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.196 - Pi can leave the principle skills out of its skill listing
+## 0.9.198 - Pi can leave the principle skills out of its skill listing
 
 - A `pi skills: compact` line in the Pi override sheet leaves pstack's 24 `principle-*` skills out of the skill listing in the system prompt, about a third of pstack's listing. A prompt section tells the model where their `SKILL.md` files are, since `poteto-mode` reads each principle by path. A skill leaves the listing only when its file is pstack's own copy, so a user's own `principle-*` skill stays listed, a project or personal skill that replaces a pstack principle of the same name included. Without the line nothing changes. See issue #118 for the Claude Code side of the same budget question.
+
+## 0.9.197 - ask_user_question leaves a Pi session that has no UI
+
+On Pi, `ask_user_question` now leaves the session's active tools when the session starts without an interactive UI (print or JSON mode) or as a child agent, where every call could only fail. Before, the tool stayed declared there and a call returned an error, so the model spent a turn on it before asking in plain text. A call that still arrives keeps the same error. This follows `rpiv-ask-user-question`, which also leaves its tool out where no one can answer.
+
+## 0.9.196 - On Pi, a T3 agent restored a second time does not send its launch again
+
+On Pi with `pi agent host: t3`, a restored session finds the task of a launch or a resume that T3 Code had not answered by sending it again with the saved request id, and since 0.9.191 it keeps the task that the repeat named, so later looks repeat only the cancel. It kept that task in memory, so while T3 Code refused the cancel, a session restored a second time sent the launch or the resume once more ([#113](https://github.com/Electivus/pstack-claude/issues/113)). T3 Code replays a request id it has seen under the same MCP token, but under a new token the repeat is a new message, so each restore could put another notice in the agent's thread. The next look at the agent now writes the found task to the agent's record, and a later restore reads it there and repeats only the cancel. A look writes it, not the reap, because a reap can end after the session has been replaced. The record keeps the found task's thread apart from the agent's own thread, since a repeated first launch may have started a thread that holds only pstack's notice, and a message to the agent must not resume there. A session restored before any look has written the task still sends once more. Two new tests restore a session twice against the fake T3 Code server, one for a resume and one for a first launch, and expect one repeat across both restores. Both failed before the fix. No live T3 Code session was run.
 
 ## 0.9.195 - On Pi, an agent that a restore or the session's end stops sends one notice
 
