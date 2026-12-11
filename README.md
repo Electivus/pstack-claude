@@ -53,6 +53,8 @@ Run in Claude Code 2.1.292 or later:
 
 Claude Code leaves auto-update off for third-party marketplaces, so pstack stays on the version you installed. To turn it on, run `/plugin`, open the **Marketplaces** tab, select `pstack-claude`, and choose **Enable auto-update**. To update once by hand, run `claude plugin update pstack@pstack-claude`.
 
+Cloud sessions, at claude.ai/code and in Claude Projects threads, load only the plugins enabled on your claude.ai account, and they ignore the marketplaces a repository's `.claude/settings.json` declares. To use pstack there, add the `Electivus/pstack-claude` marketplace at [claude.ai/customize/plugins](https://claude.ai/customize/plugins), turn on `pstack`, and start a new session. `reflect` and `recall` read a cloud session's transcript through the session API there, and `reflect` proposes an approved skill edit as a pull request, because the session's home directory does not outlive it.
+
 </details>
 
 <a id="codex"></a>
