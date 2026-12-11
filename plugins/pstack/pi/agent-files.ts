@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 
-import { type AgentDefinition, GENERAL_PURPOSE, type Settings, USER_AGENTS_DIR } from "./config.ts";
+import { type AgentDefinition, GENERAL_PURPOSE, PI_AGENTS_DIR, type Settings, USER_AGENTS_DIR } from "./config.ts";
 
 // Claude Code 2.1.310's retry for frontmatter that is not YAML: quote each
 // unquoted top-level value that holds YAML syntax, so `description: Use for
@@ -66,11 +66,20 @@ function scalar(value: unknown): string | undefined {
   return value == null ? undefined : String(value).trim() || undefined;
 }
 
-function parseAgentFile(file: string, text: string): AgentDefinition {
+// A `tools:` field as Pi tool names, from a comma-separated text or a YAML
+// list; undefined when the field is missing or names nothing.
+function toolList(value: unknown): string[] | undefined {
+  const items = Array.isArray(value) ? value.map(String) : typeof value === "string" ? value.split(",") : [];
+  const names = items.map((name) => name.trim()).filter(Boolean);
+  return names.length ? names : undefined;
+}
+
+function parseAgentFile(file: string, text: string, readTools = false): AgentDefinition {
   const { fields, body } = frontmatter(text);
   // Claude Code's `model: inherit` runs the agent on the parent's model, as no model does.
   const model = scalar(fields.model);
-  return { file, description: scalar(fields.description), body, model: model !== "inherit" ? model : undefined, effort: scalar(fields.effort) };
+  const tools = readTools ? toolList(fields.tools) : undefined;
+  return { file, description: scalar(fields.description), body, model: model !== "inherit" ? model : undefined, effort: scalar(fields.effort), ...(tools && { tools }) };
 }
 
 // Claude Code registers each plugin agent file as pstack:<file name>, beside
@@ -89,7 +98,8 @@ export function loadAgentTypes(settings: Pick<Settings, "pluginRoot" | "agentDir
       types.set(type, parseAgentFile(path, readFileSync(path, "utf8")));
     }
   }
-  for (const [type, def] of userAgentFiles(join(settings.agentDir, USER_AGENTS_DIR))) {
+  // pstack-agents first, so its file wins over a Pi agents-folder file of the same name.
+  for (const [type, def] of [...userAgentFiles(join(settings.agentDir, USER_AGENTS_DIR)), ...userAgentFiles(join(settings.agentDir, PI_AGENTS_DIR), true)]) {
     if (!types.has(type)) types.set(type, def);
   }
   return types;
@@ -99,7 +109,9 @@ export function loadAgentTypes(settings: Pick<Settings, "pluginRoot" | "agentDir
 // as a macOS ._ sidecar, a name with a colon, which Claude Code keeps for plugin
 // agents, an entry that is not a readable file, and a folder that cannot be
 // listed are skipped, so the user's folder never breaks the plugin's agent types.
-function userAgentFiles(dir: string): [string, AgentDefinition][] {
+// A Pi agents-folder file's `tools:` names Pi tools, so its allowlist is kept;
+// a pstack-agents file's names Claude Code tools, which Pi does not have.
+function userAgentFiles(dir: string, readTools = false): [string, AgentDefinition][] {
   let files: string[];
   try {
     files = readdirSync(dir).filter((f) => f.endsWith(".md") && !f.startsWith(".") && !f.includes(":")).sort();
@@ -109,7 +121,7 @@ function userAgentFiles(dir: string): [string, AgentDefinition][] {
   return files.flatMap((file): [string, AgentDefinition][] => {
     const path = join(dir, file);
     try {
-      return statSync(path).isFile() ? [[basename(file, ".md"), parseAgentFile(path, readFileSync(path, "utf8"))]] : [];
+      return statSync(path).isFile() ? [[basename(file, ".md"), parseAgentFile(path, readFileSync(path, "utf8"), readTools)]] : [];
     } catch {
       return [];
     }

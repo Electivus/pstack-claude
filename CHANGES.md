@@ -2,9 +2,15 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.198 - The extension tests load Pi 1.9.1
+## 0.9.199 - Pi finds its agent directory as Pi does, and shows pstack's release notes after an update
 
-The copy of Pi that the extension tests load moves from 1.8.0 to 1.9.1, the latest release. `plugins/package.json` pins `@earendil-works/pi-coding-agent@1.9.1`, and `plugins/bun.lock` follows. The CI comment in the `pi-types` job says that copy is the latest release and the global install is the oldest one the port supports, 1.5.1, which does not change. Run locally on Linux with Bun 1.4.4: the extension typechecks against both 1.9.1 and 1.5.1, the catalog, runtime and slash checks pass against each with `PSTACK_PI_REQUIRE_CATALOG=1` and `PSTACK_PI_REQUIRE_RUNTIME=1`, and `bun test tests/pi/` and `bun test tests/*.test.mjs` pass except for two tests that need a non-root user (a `chmod 000` file stays readable to root) and two Orca tests that ran past the 5-second timeout on a slow machine and pass with `--timeout 30000`.
+- On Pi, the extension finds the agent directory with Pi's own `getAgentDir()` on each use, so a `--agent-dir` flag and a `PI_CODING_AGENT_DIR` that starts with `~` both reach the sheet, agent state, and user agent files.
+- Pi shows pstack's release notes after an update: `package.json` points `pi.changelogPath` at `CHANGES.md`, and the package check requires it.
+- The Pi mapping names a `todo` tool, such as `@juicesharp/rpiv-todo`'s, for the todolist, and a `web_search` tool, such as `pi-web-access`'s, for web search, with the old fallbacks kept. Its `@gotgenes/pi-permission-system` notes now cover auto-approve for a session without a UI and the heartbeat directory that `PI_CODING_AGENT_SESSION_DIR` moves.
+
+## 0.9.198 - Pi's own agents folder adds agent types, with their tools: allowlist applied
+
+On Pi, a `.md` file in Pi's own `agents` folder in the Pi agent directory now adds an agent type, as a file in `pstack-agents` does, so one file serves pstack, other subagent extensions such as `@tintinweb/pi-subagents`, and the `permission:` policy of `@gotgenes/pi-permission-system`, which reads only that folder. The extension had skipped the folder since 0.9.x because its files carry `tools:` allowlists that pstack did not apply. It now applies them: a comma-separated or YAML list of Pi tool names in `tools:` becomes the child's `--tools`, and such an agent never runs on the T3 Code host, which cannot limit its tools. Pi's `--tools` keeps every MCP tool unless one of its entries starts with `mcp__`, so a list that names no MCP tool gets an `mcp__` entry, which names no tool and keeps out the MCP tools the list does not name. A list of `+name` and `-name` entries only changes Pi's defaults and is passed as written. A file without `tools:` keeps every tool. A file of the same name in `pstack-agents` still wins, and its `tools:` field, which names Claude Code tools, is still ignored. The project's `.pi/agents` folder is not read.
 
 ## 0.9.197 - ask_user_question leaves a Pi session that has no UI
 
