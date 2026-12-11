@@ -2,9 +2,13 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.199 - The extension tests load Pi 1.9.1
+## 0.9.200 - The extension tests load Pi 1.9.1
 
 The copy of Pi that the extension tests load moves from 1.8.0 to 1.9.1, the latest release. `plugins/package.json` pins `@earendil-works/pi-coding-agent@1.9.1`, and `plugins/bun.lock` follows. The CI comment in the `pi-types` job says that copy is the latest release and the global install is the oldest one the port supports, 1.5.1, which does not change. Run locally on Linux with Bun 1.4.4: the extension typechecks against both 1.9.1 and 1.5.1, the catalog, runtime and slash checks pass against each with `PSTACK_PI_REQUIRE_CATALOG=1` and `PSTACK_PI_REQUIRE_RUNTIME=1`, and `bun test tests/pi/` and `bun test tests/*.test.mjs` pass except for two tests that need a non-root user (a `chmod 000` file stays readable to root) and two Orca tests that ran past the 5-second timeout on a slow machine and pass with `--timeout 30000`.
+
+## 0.9.199 - Pi can leave the principle skills out of its skill listing
+
+- A `pi skills: compact` line in the Pi override sheet leaves pstack's 24 `principle-*` skills out of the skill listing in the system prompt, about a third of pstack's listing. A prompt section tells the model where their `SKILL.md` files are, since `poteto-mode` reads each principle by path. A skill leaves the listing only when its file is pstack's own copy, so a user's own `principle-*` skill stays listed, a project or personal skill that replaces a pstack principle of the same name included. Without the line nothing changes. See issue #118 for the Claude Code side of the same budget question.
 
 ## 0.9.198 - Pi's own agents folder adds agent types, with their tools: allowlist applied
 
