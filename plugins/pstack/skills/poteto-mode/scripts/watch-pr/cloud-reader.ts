@@ -7,6 +7,7 @@
 // reporting ready.
 import type { WatchDeadline } from "./deadline.ts";
 import {
+  commandJson,
   GhGitHubReader,
   parseFastCheck,
   parsePullRequest,
@@ -244,6 +245,14 @@ function reviewDecision(reviews: readonly unknown[]): T.ReviewDecision {
 // Every list read asks for this many rows per page.
 const PAGE_SIZE = 100;
 
+// gh's error line for a REST 404. On the pull request read it means GitHub
+// has no such pull request or repository, or gh's account cannot read the
+// repository, and a retry changes none of these. Other routes answer 404 for
+// other reasons, such as branch protection to a reader without admin rights,
+// so only the pull request read stops on it. Newer gh prints a hint block
+// first, so every line is checked.
+const NOT_FOUND = "gh: Not Found (HTTP 404)";
+
 const MERGEABLE: ReadonlyMap<unknown, string> = new Map<unknown, string>([
   [true, "MERGEABLE"],
   [false, "CONFLICTING"],
@@ -309,11 +318,26 @@ export class CloudSessionReader implements T.GitHubReader {
   private prKey(context: T.PrContext): string {
     return `${this.slug(context)}#${context.number}`;
   }
+  private async pull(context: T.PrContext): Promise<Record<string, unknown>> {
+    const argv = [
+      "gh",
+      "api",
+      `${this.slug(context)}/pulls/${context.number}`,
+    ] as const;
+    const result = await run(argv, this.deadline);
+    if (
+      result.code !== 0 &&
+      result.stderr.split(/\r?\n/).some((line) => line.trim() === NOT_FOUND)
+    )
+      throw new WatcherQueryError({
+        kind: "not-found",
+        retryable: false,
+        detail: `GitHub answered Not Found (HTTP 404) for pull request ${context.owner}/${context.repo}#${context.number}`,
+      });
+    return record(commandJson(result, argv.join(" ")), "pull request");
+  }
   private async headOf(context: T.PrContext): Promise<string> {
-    const pr = record(
-      await this.api(`${this.slug(context)}/pulls/${context.number}`),
-      "pull request"
-    );
+    const pr = await this.pull(context);
     return text(
       record(pr.head, "pull request.head").sha,
       "pull request.head.sha"
@@ -389,10 +413,7 @@ export class CloudSessionReader implements T.GitHubReader {
     };
   }
   async pullRequest(context: T.PrContext): Promise<T.PullRequestFacts> {
-    const pr = record(
-      await this.api(`${this.slug(context)}/pulls/${context.number}`),
-      "pull request"
-    );
+    const pr = await this.pull(context);
     const head = record(pr.head, "pull request.head");
     const base = record(pr.base, "pull request.base");
     const baseRefName = text(base.ref, "pull request.base.ref");

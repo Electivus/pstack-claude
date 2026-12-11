@@ -18,10 +18,7 @@ import { fileURLToPath } from "node:url";
 const KEPT_WHEN_CUT = 5000 * 4 - 100;
 const BASE_DIRECTORY_LINE_ALLOWANCE = 300;
 
-// The fork's body is about 1,000 units over (Electivus/pstack-claude#101), so
-// this is marked failing. Bun fails a `failing` test that passes, so the fix
-// turns it back into `test`.
-test.failing("poteto-mode's body ends before Claude Code's post-compaction skill cut", () => {
+test("poteto-mode's body ends before Claude Code's post-compaction skill cut", () => {
   const skill = fileURLToPath(new URL("../plugins/pstack/skills/poteto-mode/SKILL.md", import.meta.url));
   const text = readFileSync(skill, "utf8");
   const frontmatterEnd = text.indexOf("\n---\n", 4);

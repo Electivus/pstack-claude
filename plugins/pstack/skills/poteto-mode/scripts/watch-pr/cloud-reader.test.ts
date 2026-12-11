@@ -37,7 +37,11 @@ const path = args.filter(a => !a.startsWith('--')).slice(1).join(' ');
 const prefix = 'repos/owner/repo/';
 const run = (name, conclusion, suite = 1, started = '2026-11-23T10:00:00Z') => ({ name, status: conclusion ? 'completed' : 'in_progress', conclusion: conclusion ?? null, details_url: 'https://github.com/owner/repo/actions/runs/' + suite + '/job/' + name, started_at: started, check_suite: { id: suite }, app: { slug: 'github-actions' } });
 let value;
-if (path === prefix + 'pulls/1') {
+// GitHub's REST answer for a pull request or repository it does not have, or a repository the token cannot read.
+if (scenario === 'not-found') {
+  console.error('gh: Not Found (HTTP 404)');
+  process.exit(1);
+} else if (path === prefix + 'pulls/1') {
   value = { state: 'open', merged_at: null, draft: false, mergeable: true,
     mergeable_state: scenario === 'blocked' ? 'blocked' : 'clean',
     head: { sha: 'head', ref: 'feature', repo: { name: 'repo', owner: { login: 'owner' } } },
@@ -301,4 +305,26 @@ it("a blocked merge state stays a merge gate over REST", () => {
   const { verdict } = watch("blocked");
   expect(verdict.kind).not.toBe("READY");
   expect(JSON.stringify(verdict)).toContain("merge-blocked");
+});
+
+// A retry cannot change this answer, and the default budget would wait 12 minutes for it.
+it("stops on the first REST read when GitHub answers 404 for the pull request", () => {
+  const { status, verdict, calls } = watch("not-found", ["--status-only"]);
+  expect(status).toBe(7);
+  expect(verdict).toMatchObject({
+    kind: "BLOCKER",
+    blocker: {
+      kind: "status-query",
+      failures: 1,
+      failure: {
+        kind: "not-found",
+        retryable: false,
+        detail:
+          "GitHub answered Not Found (HTTP 404) for pull request owner/repo#1",
+      },
+    },
+  });
+  expect(calls.filter((args) => args[1] !== "graphql")).toEqual([
+    ["api", "repos/owner/repo/pulls/1"],
+  ]);
 });
