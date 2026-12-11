@@ -86,6 +86,42 @@ describe("before_agent_start", () => {
     expect(preview).toEqual(turn);
   });
 
+  test("pi skills: compact leaves pstack's principle-* skills out of the listing and says where they are", async () => {
+    const sheet = "pi skills: compact\n";
+    const { pi, ctx } = setup({ sheet });
+    const listed = (name) => ({ name, filePath: join(pluginRoot, "skills", name, "SKILL.md") });
+    // A user's own skill named principle-* is not pstack's and stays listed.
+    const skills = [listed("poteto-mode"), listed("principle-sequence-verifiable-units"), listed("principle-not-a-pstack-skill"), listed("tdd")];
+    const event = { prompt: "hi", systemPrompt: "", systemPromptOptions: { sections: {}, skills } };
+    await pi.emit("before_agent_start", event, ctx);
+    expect(event.systemPromptOptions.skills.map((s) => s.name)).toEqual(["poteto-mode", "principle-not-a-pstack-skill", "tdd"]);
+    const note = event.systemPromptOptions.sections["pstack-principles"];
+    expect(note).toContain(join(pluginRoot, "skills", "<name>", "SKILL.md"));
+    expect(readFileSync(join(pluginRoot, "skills", "principle-sequence-verifiable-units", "SKILL.md"), "utf8")).toContain("name: principle-sequence-verifiable-units");
+  });
+
+  test("pi skills: compact keeps a project or personal skill that replaces a pstack principle of the same name", async () => {
+    const { w, pi, ctx } = setup({ sheet: "pi skills: compact\n" });
+    const mine = { name: "principle-sequence-verifiable-units", filePath: join(w.cwd, ".pi", "skills", "principle-sequence-verifiable-units", "SKILL.md") };
+    const theirs = { name: "principle-attack-the-premise", filePath: join(pluginRoot, "skills", "principle-attack-the-premise", "SKILL.md") };
+    const event = { prompt: "hi", systemPrompt: "", systemPromptOptions: { sections: {}, skills: [mine, theirs] } };
+    await pi.emit("before_agent_start", event, ctx);
+    expect(event.systemPromptOptions.skills).toEqual([mine]);
+    const alone = { prompt: "hi", systemPrompt: "", systemPromptOptions: { sections: {}, skills: [mine] } };
+    await pi.emit("before_agent_start", alone, ctx);
+    expect(alone.systemPromptOptions.skills).toEqual([mine]);
+    expect(alone.systemPromptOptions.sections["pstack-principles"]).toBeUndefined();
+  });
+
+  test("without pi skills: compact, the listing keeps every skill and no principles note is added", async () => {
+    const { pi, ctx } = setup({ sheet: "swarm workers: opus\n" });
+    const skills = [{ name: "principle-sequence-verifiable-units" }, { name: "tdd" }];
+    const event = { prompt: "hi", systemPrompt: "", systemPromptOptions: { sections: {}, skills } };
+    await pi.emit("before_agent_start", event, ctx);
+    expect(event.systemPromptOptions.skills).toHaveLength(2);
+    expect(event.systemPromptOptions.sections["pstack-principles"]).toBeUndefined();
+  });
+
   test("the tool mapping pointer names the installed pi-tools.md, which exists", async () => {
     const { pi, ctx } = setup();
     expect((await sectionsAfterStart(pi, ctx))["pstack-pi-tools"]).toContain(piTools);

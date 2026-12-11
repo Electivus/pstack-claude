@@ -70,6 +70,13 @@ test("only an exact pi agent tools: off line turns the agent tools off", () => {
   }
 });
 
+test("only an exact pi skills: compact line leaves the principle skills out of the listing", () => {
+  expect(parseSheet("bug-fix: opus\r\npi skills: compact\r\n").skillsCompact).toBe(true);
+  for (const sheet of ["bug-fix: opus\n", "pi skills: full\n", "pi skills: compact \n", "skills: compact\n", "pi agent tools: off\n"]) {
+    expect({ sheet, compact: parseSheet(sheet).skillsCompact }).toEqual({ sheet, compact: false });
+  }
+});
+
 test("only exact pi agent host: lines turn on the hc and t3 agent hosts, and both can be on", () => {
   expect(parseSheet("bug-fix: opus\r\npi agent host: hc\r\n")).toMatchObject({ hcHost: true, t3Host: false });
   expect(parseSheet("pi agent host: t3\npi agent host: hc\n")).toMatchObject({ hcHost: true, t3Host: true });
