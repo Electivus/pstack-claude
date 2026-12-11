@@ -2,9 +2,15 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.200 - The extension tests load Pi 1.9.1
+## 0.9.201 - The extension tests load Pi 1.9.1
 
 The copy of Pi that the extension tests load moves from 1.8.0 to 1.9.1, the latest release. `plugins/package.json` pins `@earendil-works/pi-coding-agent@1.9.1`, and `plugins/bun.lock` follows. The CI comment in the `pi-types` job says that copy is the latest release and the global install is the oldest one the port supports, 1.5.1, which does not change. Run locally on Linux with Bun 1.4.4: the extension typechecks against both 1.9.1 and 1.5.1, the catalog, runtime and slash checks pass against each with `PSTACK_PI_REQUIRE_CATALOG=1` and `PSTACK_PI_REQUIRE_RUNTIME=1`, and `bun test tests/pi/` and `bun test tests/*.test.mjs` pass except for two tests that need a non-root user (a `chmod 000` file stays readable to root) and two Orca tests that ran past the 5-second timeout on a slow machine and pass with `--timeout 30000`.
+
+## 0.9.200 - Pi finds its agent directory as Pi does, and shows pstack's release notes after an update
+
+- On Pi, the extension finds the agent directory with Pi's own `getAgentDir()` on each use, so a `--agent-dir` flag and a `PI_CODING_AGENT_DIR` that starts with `~` both reach the sheet, agent state, and user agent files.
+- Pi shows pstack's release notes after an update: `package.json` points `pi.changelogPath` at `CHANGES.md`, and the package check requires it.
+- The Pi mapping names a `todo` tool, such as `@juicesharp/rpiv-todo`'s, for the todolist, and a `web_search` tool, such as `pi-web-access`'s, for web search, with the old fallbacks kept. Its `@gotgenes/pi-permission-system` notes now cover auto-approve for a session without a UI and the heartbeat directory that `PI_CODING_AGENT_SESSION_DIR` moves.
 
 ## 0.9.199 - Pi can leave the principle skills out of its skill listing
 
