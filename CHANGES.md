@@ -2,9 +2,15 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.200 - Pi can cap how many agents run at once
+## 0.9.201 - Pi can cap how many agents run at once
 
 - A `pi agent limit: N` line in the Pi override sheet caps how many agents one session runs at once. An `agent` call or a resume by `send_message` past the cap is refused with an error that says how many are running, so the model waits for a completion notice or stops one. A message to a running agent still steers it. The cap is checked again just before the launch, with nothing awaited in between, so two starts that both wait on the Orca host cannot both get through. An agent that a restore left running under another live pi process with the same session counts toward the cap until its process is gone. Without the line nothing changes.
+
+## 0.9.200 - Pi finds its agent directory as Pi does, and shows pstack's release notes after an update
+
+- On Pi, the extension finds the agent directory with Pi's own `getAgentDir()` on each use, so a `--agent-dir` flag and a `PI_CODING_AGENT_DIR` that starts with `~` both reach the sheet, agent state, and user agent files.
+- Pi shows pstack's release notes after an update: `package.json` points `pi.changelogPath` at `CHANGES.md`, and the package check requires it.
+- The Pi mapping names a `todo` tool, such as `@juicesharp/rpiv-todo`'s, for the todolist, and a `web_search` tool, such as `pi-web-access`'s, for web search, with the old fallbacks kept. Its `@gotgenes/pi-permission-system` notes now cover auto-approve for a session without a UI and the heartbeat directory that `PI_CODING_AGENT_SESSION_DIR` moves.
 
 ## 0.9.199 - Pi can leave the principle skills out of its skill listing
 
