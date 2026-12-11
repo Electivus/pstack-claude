@@ -86,6 +86,9 @@ interface Sheet {
   t3Host: boolean;
   orcaHost: boolean;
   rexHost: boolean;
+  // Leaves pstack's principle-* skills out of the model's skill listing, since
+  // poteto-mode reads each principle by path; the prompt says where they are.
+  skillsCompact: boolean;
   piModels: Map<string, string>;
 }
 
@@ -109,6 +112,7 @@ export function parseSheet(text: string): Sheet {
     t3Host: lines.some((l) => l === "pi agent host: t3"),
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
     rexHost: lines.some((l) => l === "pi agent host: rex"),
+    skillsCompact: lines.some((l) => l === "pi skills: compact"),
     piModels,
   };
 }
