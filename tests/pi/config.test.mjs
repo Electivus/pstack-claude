@@ -143,6 +143,13 @@ test("only an exact pi agent host: tmux line runs agents in tmux panes", () => {
   }
 });
 
+test("only an exact pi agent host: wt line runs agents in Windows Terminal panes", () => {
+  expect(parseSheet("bug-fix: opus\r\npi agent host: wt\r\n").wtHost).toBe(true);
+  for (const sheet of ["bug-fix: opus\n", "pi agent host: tmux\n", "pi agent host: wt \n", "pi agent host: windows-terminal\n", "pi agent host: WT\n"]) {
+    expect({ sheet, wt: parseSheet(sheet).wtHost }).toEqual({ sheet, wt: false });
+  }
+});
+
 test("an agent file loads as pstack:<name> with its body and model, and an effort is checked against models.json", () => {
   const root = mkdtempSync(join(tmpdir(), "pstack-agents-"));
   try {

@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerAgentTools } from "./agent-tools.ts";
 import { AgentRunner } from "./agents.ts";
 import { registerAsk } from "./ask.ts";
+import { INBOX_ENV, watchInbox } from "./inbox.ts";
 import { DEPTH_FLAG, defaultSettings, readSheet, type Settings } from "./config.ts";
 import { registerOneShot } from "./one-shot.ts";
 import { registerPathSkills } from "./path-skills.ts";
@@ -19,6 +20,11 @@ export function install(pi: ExtensionAPI, settings: Settings): void {
   if (!sheet?.askToolOff) registerAsk(pi, oneShot);
   registerSchedule(pi, scheduler, oneShot);
   registerPromptSections(pi, settings);
+  // An agent in a Windows Terminal pane takes its prompt and messages from this folder.
+  // Taken out of the environment, so the agents this pi starts in turn never read its inbox.
+  const inbox = process.env[INBOX_ENV];
+  delete process.env[INBOX_ENV];
+  if (inbox) watchInbox(pi, inbox);
   registerPathSkills(pi, settings);
   // Children run detached, in their own process group, so a parent that exits
   // without session_shutdown would leave them running: this exit hook signals

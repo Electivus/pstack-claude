@@ -94,6 +94,7 @@ interface Sheet {
   orcaHost: boolean;
   rexHost: boolean;
   tmuxHost: boolean;
+  wtHost: boolean;
   // Caps the agents one session runs at once; a launch past it is refused.
   agentLimit?: number;
   // Leaves pstack's principle-* skills out of the model's skill listing, since
@@ -133,6 +134,7 @@ export function parseSheet(text: string): Sheet {
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
     rexHost: lines.some((l) => l === "pi agent host: rex"),
     tmuxHost: lines.some((l) => l === "pi agent host: tmux"),
+    wtHost: lines.some((l) => l === "pi agent host: wt"),
     agentLimit: agentLimit(lines),
     skillsCompact: lines.some((l) => l === "pi skills: compact"),
     piModels,
