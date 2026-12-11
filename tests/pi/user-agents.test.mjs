@@ -45,9 +45,20 @@ describe("user agent definitions", () => {
     for (const type of ["scout", "lister", "open"]) await pi.call("agent", { description: type, prompt: "x", subagent_type: type }, ctx);
     const [scout, lister, open] = w.invocations();
     expect(scout.systemPrompt).toBe("Recon.");
-    expect(flag(scout, "--tools")).toBe("read,grep,find,ls");
-    expect(flag(lister, "--tools")).toBe("read,ls");
+    expect(flag(scout, "--tools")).toBe("read,grep,find,ls,mcp__");
+    expect(flag(lister, "--tools")).toBe("read,ls,mcp__");
     expect(flag(open, "--tools")).toBeNull();
+  });
+
+  test("a tools: list that names an MCP tool, or only adds to Pi's defaults, is passed as written", async () => {
+    const { w, pi, ctx } = setup();
+    mkdirSync(join(w.agentDir, "agents"));
+    writeFileSync(join(w.agentDir, "agents", "docs.md"), "---\ntools: read, mcp__docs__*\n---\nDocs.\n");
+    writeFileSync(join(w.agentDir, "agents", "more.md"), "---\ntools: +web_search\n---\nMore.\n");
+    for (const type of ["docs", "more"]) await pi.call("agent", { description: type, prompt: "x", subagent_type: type }, ctx);
+    const [docs, more] = w.invocations();
+    expect(flag(docs, "--tools")).toBe("read,mcp__docs__*");
+    expect(flag(more, "--tools")).toBe("+web_search");
   });
 
   test("a pstack-agents file wins over a Pi agents-folder file of the same name, and its tools: field is not applied", async () => {

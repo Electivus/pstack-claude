@@ -155,6 +155,15 @@ function settle(worktree: Worktree): { kept: boolean; note: string } {
   }
 }
 
+// The --tools list for an agent file's `tools:`. Pi's --tools keeps every MCP tool unless one of its
+// entries starts with mcp__, so a list that names no MCP tool gets "mcp__", which names no tool and
+// makes the list filter MCP tools as well. A list of +name/-name entries only adds to or removes from
+// Pi's defaults, restricts nothing, and cannot be mixed with plain names, so it is passed as written.
+export function childToolList(tools: string[]): string[] {
+  const modifiers = tools.some((name) => name.startsWith("+") || name.startsWith("-"));
+  return modifiers || tools.some((name) => name.startsWith("mcp__")) ? tools : [...tools, "mcp__"];
+}
+
 function childArgs(identity: AgentIdentity, depth: number): string[] {
   const args = ["--session-id", identity.sessionId, "--session-dir", identity.sessionDir];
   if (identity.model) args.push("--model", identity.model);
@@ -165,7 +174,7 @@ function childArgs(identity: AgentIdentity, depth: number): string[] {
   // dialog says "unknown".
   args.push("--append-system-prompt", `<active_agent name="${identity.subagentType}" />`);
   args.push(`--${DEPTH_FLAG}`, String(depth + 1));
-  if (identity.tools) args.push("--tools", identity.tools.join(","));
+  if (identity.tools) args.push("--tools", childToolList(identity.tools).join(","));
   const excluded = [...(identity.readonly ? ["edit", "write"] : []), ...(depth + 1 >= MAX_SPAWN_DEPTH ? ["agent"] : [])];
   if (excluded.length) args.push("--exclude-tools", excluded.join(","));
   return args;
