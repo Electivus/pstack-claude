@@ -36,7 +36,8 @@
     ],
     "extensions": [
       "./plugins/pstack/pi/index.ts"
-    ]
+    ],
+    "changelogPath": "./CHANGES.md"
   },
   "exports": {
     "./server": "./plugins/pstack/opencode/index.js"
