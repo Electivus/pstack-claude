@@ -282,7 +282,9 @@ describe("OrcaChild", () => {
     expect(run.leftovers()).toEqual([]);
   }, 15_000);
 
-  test("a terminal create that fails before the script starts leaves alone the process an earlier launch's pid file names", async () => {
+  // Launches of an agent once shared `a1.pid`, and one that a parent's exit left named a process this launch does not own.
+  // A launch now reads only its own `a1.<uuid>.pid`, so this decoy is read, and killed, only if launches share a pid file again.
+  test("a terminal create that fails before the script starts leaves alone the process a shared pid file names", async () => {
     const decoy = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
     try {
       const run = launch("x", { stalePid: decoy.pid, script: { fail: { "terminal create": "selector_not_found: no such worktree" } } });

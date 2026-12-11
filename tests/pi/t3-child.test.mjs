@@ -963,7 +963,9 @@ describe("the pi agent host: t3 sheet line", () => {
     const resumed = await restore(w, asT3(gone.pid));
     await waitFor(async () => (await listAgents(resumed, ctx))[0].status === "stopped");
     expect(calls.map((c) => [c.name, c.args.taskId ?? c.args.threadId])).toEqual([["task_cancel", "task-1"], ["t3_thread_wait", "thread-1"]]);
-    expect(resumed.messages).toEqual([]);
+    for (let look = 0; look < 3; look++) await listAgents(resumed, ctx);
+    expect(resumed.messages.map(({ options }) => options)).toEqual([{ triggerTurn: false }]);
+    expect(resumed.messages[0].message.content).toContain("(interrupted: the session that started it ended)");
   });
 
   test("a restored T3 agent whose launch T3 Code had not answered is found again by its request id and cancelled", async () => {

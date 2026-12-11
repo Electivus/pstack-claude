@@ -126,7 +126,7 @@ export async function runJson(
 ): Promise<unknown> {
   return commandJson(await run(argv, deadline), argv.join(" "));
 }
-function commandJson(result: CommandResult, label: string): unknown {
+export function commandJson(result: CommandResult, label: string): unknown {
   // Newer gh prints a hint block on stderr before its error, so check every line.
   const refusal = result.stderr
     .split(/\r?\n/)
