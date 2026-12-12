@@ -28,7 +28,7 @@ const agentParams = (types: Map<string, AgentDefinition>) => Type.Object(
     effort: Type.Optional(
       Type.String({
         description:
-          "Reasoning effort for this agent, one of the levels in models.json (low, medium, high, xhigh, max). If omitted, the agent runs at its agent file's effort, else at the parent's thinking level.",
+          "Reasoning effort for this agent (low, medium, high, xhigh, max). Omit to use the agent file's effort or, if unset, inherit the parent's effort. Eligible Copilot compatibility models inherit automatic effort when active.",
       }),
     ),
     run_in_background: Type.Optional(Type.Boolean({ description: "Return at once; a completion notice arrives when the agent exits." })),
