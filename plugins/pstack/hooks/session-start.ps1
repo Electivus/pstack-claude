@@ -31,11 +31,14 @@ function Resolve-HomeDir([string] $value, [string] $defaultDir, [string] $userPr
 
 # Codex starts both hooks in the session directory.
 function Get-CodexProjectSheet {
+    $PSModuleAutoLoadingPreference = 'None'
     try {
-        $root = git rev-parse --show-toplevel 2>$null
+        $git = $ExecutionContext.InvokeCommand.GetCommand('git', [System.Management.Automation.CommandTypes]::Application)
+        if (-not $git) { return }
+        $root = & $git rev-parse --show-toplevel 2>$null
         if ($LASTEXITCODE -ne 0 -or -not $root) { return }
-        $dir = Join-Path $root '.codex'
-        $file = Join-Path $dir 'pstack-models.md'
+        $dir = [System.IO.Path]::Combine($root, '.codex')
+        $file = [System.IO.Path]::Combine($dir, 'pstack-models.md')
         $link = [System.IO.FileAttributes]::ReparsePoint
         if (([System.IO.File]::GetAttributes($dir) -band $link) -or
             -not [System.IO.File]::Exists($file) -or

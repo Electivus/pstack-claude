@@ -41,7 +41,7 @@ function windowsHookEnv(fixture, profile) {
   return env;
 }
 
-function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd", sessionHook, subagent, cwd } = {}) {
+function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd", sessionHook, subagent, cwd, gitModule } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "pstack windows hook "));
   try {
     const plugin = join(fixture, "plugin with spaces");
@@ -61,6 +61,12 @@ function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd",
     const command = (subagent ? codexSubagent.commandWindows : windowsCommand("Codex")).replaceAll("${CLAUDE_PLUGIN_ROOT}", plugin);
     const env = { ...windowsHookEnv(fixture, profile), CLAUDE_PLUGIN_ROOT: plugin };
     if (cwd) env.PATH += `;${join(process.env.ProgramFiles, "Git", "cmd")}`;
+    if (gitModule) {
+      const modules = join(fixture, "modules");
+      mkdirSync(join(modules, "LocalGitCommand"), { recursive: true });
+      writeFileSync(join(modules, "LocalGitCommand", "LocalGitCommand.psm1"), gitModule);
+      env.PSModulePath = [modules, env.PSModulePath].filter(Boolean).join(";");
+    }
     if (codexHome !== undefined) env.CODEX_HOME = codexHome ? sheetRoot : "";
     if (sessionHook !== undefined) env.PSTACK_SESSION_HOOK = sessionHook;
     const executable = host === "cmd" ? process.env.ComSpec ?? "cmd.exe" : "powershell.exe";
@@ -423,6 +429,12 @@ describe.skipIf(process.platform !== "win32" && !required)("Windows Vibe Session
 
 describe.skipIf(process.platform !== "win32" && !required)("Windows Codex hooks", () => {
   codexHookCases(runHook);
+
+  test("uses the personal sheet without loading a PowerShell module when Git is missing", () => {
+    const gitModule = 'function git { [Console]::Out.WriteLine("Invoked a module") }\nExport-ModuleMember -Function git\n';
+    const sheet = "bug-fix: configured-model\n";
+    expect(runHook({ sheet, gitModule })).toEqual({ status: 0, out: codexInjectedFor(sheet, false), err: "" });
+  });
 
   test("injects the shared context without a sheet or Bash", () => {
     expect(runHook()).toEqual({ status: 0, out: mandate, err: "" });
