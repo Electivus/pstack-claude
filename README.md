@@ -68,6 +68,8 @@ codex plugin marketplace add Electivus/pstack-claude
 codex plugin add pstack@pstack-claude
 ```
 
+Review both pstack hooks in `/hooks` or **Settings > Hooks** in the desktop app. To choose models and reasoning effort, accept the setup prompt if offered after installation or run `$pstack:setup-pstack`. Save defaults for yourself or [use a project sheet](docs/reference.md#codex).
+
 Invoke a skill by typing `$` and its name, such as `$poteto-mode` or `$babysit`, then choosing its entry, which inserts `$pstack:<name>`. `/skills` lists every skill.
 
 </details>

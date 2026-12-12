@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.209 - Codex loads your pstack preferences in chats and subagents
+
+Choose setup after installing the Codex plugin or run `$pstack:setup-pstack` to save model and reasoning effort preferences. Review both hooks in `/hooks`. Main sessions and subagents now receive the checked choices without copying them into `AGENTS.md`. A worktree's `.codex/pstack-models.md` replaces your personal sheet. Subagents get a short reminder for pstack assignments. Setting `session hook: off` stops routing and the reminder while keeping your model choices.
+
 ## 0.9.208 - Pi subagents can inherit automatic Copilot effort
 
 With `/copilot-effort auto` active in Pi, a subagent can now ask Copilot Decisions how much reasoning its own task needs. Previously every child received a fixed `--thinking` level, even when the parent used automatic effort. Set `default effort: session` and leave the role and agent file without a fixed level. At launch and on resume, pstack passes `--copilot-auto-effort` only when [pi-github-copilot-compat](https://github.com/Electivus/pi-github-copilot-compat#automatic-reasoning-effort) confirms the parent opted in and the child's model is eligible. The extra classification may use credits. Older extensions keep the recorded level. An explicit effort still wins.

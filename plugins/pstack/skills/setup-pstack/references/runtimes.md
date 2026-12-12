@@ -7,7 +7,7 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | Runtime | Sheet | Load | List models | Status |
 | --- | --- | --- | --- | --- |
 | Claude Code | `<config>/pstack-models.md`, or `.claude/pstack-models.md` at the repository root, which replaces it in that project | `@<config>/pstack-models.md` in `<config>/CLAUDE.md`, or `@.claude/pstack-models.md` in the repository root's `CLAUDE.md` | the `Agent` tool's model parameter | verified live |
-| Codex | `<codex-home>/pstack-models.md` | model rows: paste into `<codex-home>/AGENTS.md`; hook setting: read by the plugin | your configured Codex models, see [codex-tools.md](../../poteto-mode/references/codex-tools.md#model-names) | hook contract tested; discovery verified |
+| Codex | `<codex-home>/pstack-models.md`, or `.codex/pstack-models.md` at the Git root of the current worktree | the approved plugin hooks load the project sheet when present, otherwise the user sheet | models available to this session, see [codex-tools.md](../../poteto-mode/references/codex-tools.md#model-names) | see [Codex](#codex) |
 | Pi | `pstack-models.md` in the Pi agent directory, `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, or `.claude/pstack-models.md` at the repository root, which replaces it in that project | read by the pstack Pi extension, model rows and hook setting both; no include line | `pi --list-models`, see [pi-tools.md](../../poteto-mode/references/pi-tools.md#model-names) and its `setup-pstack` note | extension contract tested offline; live results in the repository's `docs/pi-equivalence.md` |
 | GitHub Copilot (CLI, app, and Copilot sessions in VS Code) | `${COPILOT_HOME:-~/.copilot}/pstack-models.md` | the plugin hook checks it and injects its role lines at session start; skills-only installs read it with `view` | the `task` tool's `model` enum, see [copilot-tools.md](../../poteto-mode/references/copilot-tools.md#model-names) | hook contract tested; CLI install smoke-tested |
 | VS Code Local agent | `~/.copilot/instructions/pstack-models-vscode-local.instructions.md` | VS Code lists it among the session's instruction files with its absolute path, and the plugin's routing instruction tells the agent to read it before a role-model skill; no hook setting | the `Available models` list that a `runSubagent` call with an unknown `model` returns, see [vscode-local-tools.md](../../poteto-mode/references/vscode-local-tools.md#model-names) | routing instruction, sheet listing, the unknown-model error, and a dispatch on a sheet model checked live on VS Code Insiders 1.147; the cost-tier refusal not run |
@@ -32,10 +32,16 @@ Skip steps 1 through 8. To confirm installation, run `freehand skills` and look 
 
 ## Codex
 
-- **Step 3 (map and confirm).** `session` effort requires the current thread's active-turn metadata, which some hosts do not expose. The platform mapping's helper reads it; when it is unavailable, an explicit effort choice is required before dispatching. Offer a fixed default level for those hosts instead of promising automatic inheritance.
-- **Step 4 (session hook).** The plugin's `SessionStart` hook injects the mandate as on Claude Code, after the user trusts plugin hooks through `/hooks`.
-- **Step 5 (validate).** The effort levels are the `reasoning_effort` values your Codex models accept.
-- **Step 7 (wire it in).** Paste the `default effort` line into `<codex-home>/AGENTS.md` with the model rows, but not the `session hook` line: the plugin hook reads that from the sheet.
+Run these steps whether the user chose setup after installation or invoked `$pstack:setup-pstack` directly.
+
+- **Step 1 (detect models).** List the subagent models available in this session. Use the [Codex defaults](../../poteto-mode/references/codex-tools.md#model-names) only where available. Offer `inherit-parent` if the host cannot select a model.
+- **Step 2 (load current state).** Run `git rev-parse --show-toplevel` from the session directory. In a repository, ask whether to configure this worktree or the user default. Outside Git, use the user sheet. Read the selected sheet. A project sheet replaces the entire user sheet, including the hook setting. If the user edits their default while a project sheet exists, explain which file will apply here.
+- **Step 3 (map and confirm).** The `session` effort needs active-turn metadata. If the [Codex helper](../../poteto-mode/references/codex-tools.md#subagent-policy) cannot read it, offer a fixed default effort.
+- **Step 4 (session hook).** Ask whether pstack should route tasks and remind its delegates how to start. Turning this off keeps the saved model and effort choices.
+- **Step 5 (validate).** Use model IDs that match `[a-z0-9][a-z0-9.-]*` or the two aliases. Check each effort against both the sheet's levels and the model's supported `reasoning_effort` values. Reserve `session` for the default effort.
+- **Step 6 (write the sheet).** Write only the chosen file. Create its parent directory if needed. If the project's `.codex` directory or sheet is a symlink or junction, leave it untouched and explain that the hooks skip it. For a shared project, tell the user to commit `.codex/pstack-models.md`. Leave personal settings out of version control.
+- **Step 7 (wire it in).** Have the user review both plugin hooks in `/hooks` or **Settings > Hooks**. The hooks supply the checked rows. Leave `AGENTS.md` untouched. Flag any old pstack rows there that conflict with the new choices. With a skills-only install or without hook approval, point the user to the [manual fallback](../../poteto-mode/references/codex-tools.md#session-routing-hook).
+- **Step 8 (confirm).** Name the active sheet and the routing setting. Tell the user that a new session loads the choices. Report any hook approvals still needed.
 
 ## GitHub Copilot
 
