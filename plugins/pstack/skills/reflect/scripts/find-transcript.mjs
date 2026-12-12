@@ -185,7 +185,7 @@ async function piBranch(header, records) {
 const READERS = [
   [isCopilotHeader, (head, rest, path, workspace) => copilotOpening(head, rest, workspace)],
   [isCodexHeader, (head, rest, path) => {
-    throw new Error(`${path} is a Codex rollout, which find-transcript does not read; pass the session digest instead`);
+    throw new Error(`${path} is a Codex rollout, which find-transcript does not read; use plan-review.mjs --codex for the active thread`);
   }],
   [() => true, (head, rest) => claudeOpening(prepend(head, rest))],
 ];
