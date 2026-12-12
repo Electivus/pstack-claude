@@ -399,6 +399,19 @@ suite("pstack on live pi", () => {
         });
         expect(found.stdout.trim()).toBe(file);
         expect(await openingPrompt(file)).toBe(opening);
+        const planned = spawnSync("node", [join(pluginRoot, "skills/reflect/scripts/plan-review.mjs"), file], { encoding: "utf8" });
+        expect(planned.status).toBe(0);
+        const plan = JSON.parse(planned.stdout);
+        try {
+          expect(plan).toMatchObject({ parts: 1, reviewers: 0, gaps: 0 });
+          expect(plan.compactions).toBeGreaterThan(0);
+          const evidence = readEntries(join(plan.directory, "1.jsonl"));
+          const prompts = evidence.filter((r) => r.kind === "user").map((r) => r.text);
+          expect(prompts).toContain(opening);
+          expect(prompts).toContain("Reply with exactly one word: again");
+        } finally {
+          rmSync(plan.directory, { recursive: true, force: true });
+        }
       });
 
       const offSheet = SHEET.replace("session hook: on", "session hook: off");

@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// Freeze the evidence before dispatch. Only the coordinator needs plan.json.
+// Each numbered JSONL file is a separate assignment, with source numbers
+// (1-based positions in plan.sources) and the original physical line numbers.
+import { createReadStream, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { codexHistory } from "./codex-history.mjs";
+import { isPiHeader, jsonlLines, piBranchEntries } from "./find-transcript.mjs";
+
+const budget = 96 * 1024;
+
+function makePlan(directory) {
+  const sources = [];
+  const gaps = [];
+  const covered = new Set();
+  let parts = 0;
+  let compactions = 0;
+  let page = "";
+  let bytes = 0;
+  let childStart;
+
+  function save(name, data) {
+    writeFileSync(join(directory, name), data, { flag: "wx", mode: 0o600 });
+  }
+
+  function flush() {
+    if (!page) return;
+    save(++parts + ".jsonl", page);
+    page = "";
+    bytes = 0;
+  }
+
+  // Keep the parent and children together only if the whole review fits.
+  function source(path, main, thread) {
+    if (!main && childStart === undefined) {
+      if (parts) flush();
+      childStart = page.length;
+    }
+    sources.push({ path, main, thread });
+    const source = sources.length;
+    return (line, kind, text) => {
+      if (typeof text !== "string" || !text) return;
+      covered.add(source);
+      if (kind === "compaction") compactions++;
+      // A single tool result can be larger than an assignment. Split it at
+      // character boundaries into lines small enough to read individually.
+      for (let start = 0; start < text.length;) {
+        let end = Math.min(start + 4096, text.length);
+        if (end < text.length && /[\uD800-\uDBFF]/u.test(text[end - 1])) end--;
+        const record = JSON.stringify({ source, line, kind, text: text.slice(start, end) }) + "\n";
+        const size = Buffer.byteLength(record);
+        if (bytes + size > budget && childStart) {
+          save(++parts + ".jsonl", page.slice(0, childStart));
+          page = page.slice(childStart);
+          childStart = 0;
+          bytes = Buffer.byteLength(page);
+        }
+        if (bytes + size > budget) flush();
+        page += record;
+        bytes += size;
+        start = end;
+      }
+    };
+  }
+
+  return {
+    source, gaps,
+    finish() {
+      flush();
+      if (![...covered].some((n) => sources[n - 1].main)) throw new Error("no readable exchanges in the main history");
+      for (const [i, source] of sources.entries()) {
+        if (!source.main && !covered.has(i + 1)) gaps.push({ path: source.path, reason: "no readable child exchanges" });
+      }
+      const reviewers = parts === 1 ? 0 : Math.min(3, parts);
+      save("plan.json", JSON.stringify({ sources, parts, reviewers, compactions, gaps }, null, 2) + "\n");
+      return { directory, parts, reviewers, compactions, sources: sources.length, gaps: gaps.length };
+    },
+  };
+}
+
+async function* records(path, size) {
+  const stream = createReadStream(path, { encoding: "utf8", end: size - 1 });
+  let line = 0;
+  for await (const raw of jsonlLines(stream)) {
+    line++;
+    if (!raw.trim()) continue;
+    let record;
+    try {
+      record = JSON.parse(raw);
+    } catch {
+      // Count a bad line only once, even for a two-pass Pi read.
+    }
+    yield { record, line };
+  }
+}
+
+// Store just the links on the first pass. A discarded Pi branch can contain
+// prompts, agents and compactions the user never saw on the current branch.
+async function activeBranch(path, size, gaps) {
+  const entries = new Map();
+  let leaf;
+  for await (const { record, line } of records(path, size)) {
+    if (!record) continue;
+    if (!leaf && isPiHeader(record)) continue;
+    if (typeof record.id !== "string") continue;
+    entries.set(record.id, { parentId: record.parentId, line });
+    leaf = record.id;
+  }
+  const active = new Set();
+  let parent;
+  for (const entry of piBranchEntries(entries, leaf)) {
+    active.add(entry.line);
+    parent = entry.parentId;
+  }
+  if (parent != null) gaps.push({ path, reason: "incomplete Pi branch" });
+  return active;
+}
+
+function content(add, line, kind, blocks) {
+  if (typeof blocks === "string") return add(line, kind, blocks);
+  if (!Array.isArray(blocks)) return;
+  for (const block of blocks) {
+    if (block?.type === "text") add(line, kind, block.text);
+    if (block?.type === "tool_result") content(add, line, "toolResult", block.content);
+    if (block?.type === "tool_use" || block?.type === "toolCall") {
+      add(line, "toolCall", JSON.stringify({ name: block.name, input: block.input ?? block.arguments }));
+    }
+  }
+}
+
+async function transcript(path, main, plan) {
+  const size = statSync(path).size;
+  if (!size) throw new Error("empty transcript");
+  let active;
+  let add;
+  for await (const { record, line } of records(path, size)) {
+    if (!record) {
+      plan.gaps.push({ path, line, reason: "malformed JSON" });
+      continue;
+    }
+    if (!add) {
+      if (record.type === "session_meta") throw new Error("use --codex for the indexed Codex session");
+      add = plan.source(path, main);
+      if (isPiHeader(record)) active = await activeBranch(path, size, plan.gaps);
+    }
+    if (active && !active.has(line)) continue;
+    if (active && record.type === "compaction") add(line, "compaction", record.summary);
+    const role = active ? record.message?.role : record.type;
+    if (active && record.type !== "message") continue;
+    if (!["user", "assistant", "toolResult"].includes(role)) continue;
+    const nested = active && role === "toolResult" && record.message.nestedCalls;
+    if (Array.isArray(nested?.calls)) {
+      for (const call of nested.calls) add(line, "nestedTool", JSON.stringify({ name: call?.name, input: call?.arguments }));
+      if (nested.complete === false) plan.gaps.push({ path, line, reason: "incomplete nested calls" });
+    }
+    content(add, line, record.isCompactSummary ? "compaction" : role, record.message?.content);
+  }
+}
+
+async function main(args) {
+  if (!args.length || (args.includes("--codex") && args.length !== 1)) {
+    throw new Error("usage: plan-review.mjs --codex | <main.jsonl> [child.jsonl ...]");
+  }
+  const directory = mkdtempSync(join(tmpdir(), "pstack-reflect-"));
+  const plan = makePlan(directory);
+  try {
+    if (args[0] === "--codex") await codexHistory(plan);
+    else {
+      const seen = new Set();
+      for (const [i, name] of args.entries()) {
+        try {
+          const path = realpathSync(name);
+          if (seen.has(path)) continue;
+          seen.add(path);
+          await transcript(path, i === 0, plan);
+        } catch (error) {
+          if (!i) throw error;
+          plan.gaps.push({ path: name, reason: "unavailable child transcript" });
+        }
+      }
+    }
+    console.log(JSON.stringify(plan.finish()));
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error("plan-review:", error.message);
+  process.exitCode = 1;
+});
