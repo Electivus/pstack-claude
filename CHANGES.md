@@ -2,9 +2,13 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
-## 0.9.207 - Pi subagents can inherit automatic Copilot effort
+## 0.9.208 - Pi subagents can inherit automatic Copilot effort
 
 With `/copilot-effort auto` active in Pi, a subagent can now ask Copilot Decisions how much reasoning its own task needs. Previously every child received a fixed `--thinking` level, even when the parent used automatic effort. Set `default effort: session` and leave the role and agent file without a fixed level. At launch and on resume, pstack passes `--copilot-auto-effort` only when [pi-github-copilot-compat](https://github.com/Electivus/pi-github-copilot-compat#automatic-reasoning-effort) confirms the parent opted in and the child's model is eligible. The extra classification may use credits. Older extensions keep the recorded level. An explicit effort still wins.
+
+## 0.9.207 - Reflect shares long sessions across reviewers
+
+On Claude Code, Pi and Codex, Reflect splits the session and its subagents into cited parts of up to 96 KiB. The caller handles a single part. For larger reviews, up to three reviewers can work in parallel while the caller tracks coverage, checks the evidence and combines findings. When dispatch is unavailable the caller finishes the review sequentially. On Codex, Reflect now follows the indexed session, including bounded fork history and earlier turns retained across compaction.
 
 ## 0.9.206 - reflect and recall read a cloud session's transcript through the session API
 
