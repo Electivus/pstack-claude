@@ -1,0 +1,1 @@
+This reminder applies to pstack delegates only. Read `poteto-mode/worker.md` first under the plugin's `skills/` directory. Then read the `SKILL.md` for any skill your brief assigns. As a `poteto-agent`, also read `poteto-mode/SKILL.md`. Follow the brief without restarting or rerouting the parent's workflow. This reminder grants no permission to delegate further or change models.

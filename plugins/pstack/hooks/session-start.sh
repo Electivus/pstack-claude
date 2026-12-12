@@ -64,11 +64,21 @@ case "$runtime" in
     ;;
   codex)
     sheet="${CODEX_HOME:-$HOME/.codex}/pstack-models.md"
+    # Codex runs both hooks in the session directory.
+    if root=$(git rev-parse --show-toplevel 2>/dev/null); then
+      project="$root/.codex/pstack-models.md"
+      if [ ! -L "$root/.codex" ] && [ ! -L "$project" ] && [ -f "$project" ]; then
+        sheet=$project
+      fi
+    fi
     # Codex expands ${CLAUDE_PLUGIN_ROOT} in the command string but may not
     # set it in the hook's environment, so fall back to this script's own
     # location. The root then serves the reader and the mandate below.
     : "${CLAUDE_PLUGIN_ROOT:=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}"
     reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    plain_root=$CLAUDE_PLUGIN_ROOT
+    context=session-start-context.md
+    [ "${2:-}" != subagent ] || context=subagent-start-codex.md
     ;;
   copilot)
     sheet="${COPILOT_HOME:-$HOME/.copilot}/pstack-models.md"
@@ -83,6 +93,7 @@ case "$runtime" in
     [ "${OS:-}" != Windows_NT ] || exit 0
     sheet="${XDG_CONFIG_HOME:-$HOME/.config}/muse/pstack-models.md"
     reader="${MUSE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    plain_root=$MUSE_PLUGIN_ROOT
     ;;
   vibe)
     # Vibe sets PLUGIN_ROOT for a plugin hook and runs it in the plugin root.
@@ -105,14 +116,11 @@ else
   normalized=
 fi
 # PSTACK_SESSION_HOOK=off reaches sessions whose home starts empty, such as
-# Claude Code cloud sessions, where no user sheet survives. Off drops the
-# mandate. Antigravity's agent cannot read its sheet, Muse's is never told to,
-# and Copilot's read asks for path access, so those hooks go on below to
-# inject the sheet's checked lines without the mandate.
+# Claude Code cloud sessions, where no user sheet survives.
 off=0
 if [ "${PSTACK_SESSION_HOOK:-}" = off ] || printf '%s\n' "$normalized" | grep -qx 'session hook: off'; then
   case "$runtime" in
-    agy | copilot | muse) off=1 ;;
+    agy | codex | copilot | muse) off=1 ;;
     *) exit 0 ;;
   esac
 fi
@@ -141,13 +149,19 @@ if [ "$runtime" = copilot ]; then
   exit 0
 fi
 
-# Muse reads stdout as plain additional context. Its sheet has no include
-# mechanism, so the hook adds the sheet's known role lines to the Muse
-# mandate itself, rebuilt from their checked values.
-if [ "$runtime" = muse ]; then
-  printf '%s\n' "$normalized" | PSTACK_HOOKS="${MUSE_PLUGIN_ROOT}/hooks" LC_ALL=C awk -v found="$found" -v off="$off" \
-    -f "${MUSE_PLUGIN_ROOT}/skills/setup-pstack/scripts/sheet.awk" \
-    -f "${MUSE_PLUGIN_ROOT}/hooks/muse-context.awk"
+# Both runtimes read plain text.
+if [ "$runtime" = codex ] || [ "$runtime" = muse ]; then
+  if [ "$off" = 0 ]; then
+    if [ "$runtime" = muse ]; then
+      LC_ALL=C awk '{ print }' "$plain_root/hooks/session-start-muse.md"
+    else
+      cat "$plain_root/hooks/$context"
+    fi
+  fi
+  [ "$found" = 1 ] || exit 0
+  printf '%s\n' "$normalized" | PSTACK_HOOKS="$plain_root/hooks" LC_ALL=C awk -v runtime="$runtime" -v off="$off" \
+    -f "$plain_root/skills/setup-pstack/scripts/sheet.awk" \
+    -f "$plain_root/hooks/plain-context.awk"
   exit 0
 fi
 

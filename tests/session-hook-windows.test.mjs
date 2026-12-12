@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { RUNTIMES, sessionHookOffIn, sheetReadersIn, WINDOWS_COMMAND_FORMS, windowsSessionStart } from "../tools/runtimes.mjs";
+import { codexHookCases, codexInjectedFor, codexOffExample, codexSubagent } from "./session-hook-codex.mjs";
 import { everyRoleSheet, sessionHookOffCases } from "./session-hook-off.mjs";
 import { roleCases, sessionHookValues, sheetCasesFor, writeSheet } from "./session-hook-sheets.mjs";
 
@@ -40,13 +41,14 @@ function windowsHookEnv(fixture, profile) {
   return env;
 }
 
-function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd", sessionHook } = {}) {
+function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd", sessionHook, subagent, cwd } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "pstack windows hook "));
   try {
     const plugin = join(fixture, "plugin with spaces");
     const profile = join(fixture, "user profile");
     const sheetRoot = codexHome ? join(fixture, "codex home") : join(profile, ".codex");
     cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+    cpSync(join(pluginRoot, "models.json"), join(plugin, "models.json"));
     for (const [dir, content] of [[join(profile, ".codex"), homeSheet], [sheetRoot, sheet]]) {
       if (content !== undefined) {
         mkdirSync(dir, { recursive: true });
@@ -56,13 +58,15 @@ function runHook({ sheet, codexHome, homeSheet, context = mandate, host = "cmd",
     const contextPath = join(plugin, "hooks/session-start-context.md");
     if (context === null) rmSync(contextPath);
     else writeFileSync(contextPath, context);
-    const command = windowsCommand("Codex").replaceAll("${CLAUDE_PLUGIN_ROOT}", plugin);
+    const command = (subagent ? codexSubagent.commandWindows : windowsCommand("Codex")).replaceAll("${CLAUDE_PLUGIN_ROOT}", plugin);
     const env = { ...windowsHookEnv(fixture, profile), CLAUDE_PLUGIN_ROOT: plugin };
+    if (cwd) env.PATH += `;${join(process.env.ProgramFiles, "Git", "cmd")}`;
     if (codexHome !== undefined) env.CODEX_HOME = codexHome ? sheetRoot : "";
     if (sessionHook !== undefined) env.PSTACK_SESSION_HOOK = sessionHook;
     const executable = host === "cmd" ? process.env.ComSpec ?? "cmd.exe" : "powershell.exe";
     const args = host === "cmd" ? ["/d", "/s", "/c", command] : ["-NoProfile", "-EncodedCommand", Buffer.from(command, "utf16le").toString("base64")];
     const result = spawnSync(executable, args, {
+      cwd: cwd ?? fixture,
       env,
       encoding: "utf8",
       windowsVerbatimArguments: host === "cmd",
@@ -417,7 +421,9 @@ describe.skipIf(process.platform !== "win32" && !required)("Windows Vibe Session
   });
 });
 
-describe.skipIf(process.platform !== "win32" && !required)("Windows Codex SessionStart hook", () => {
+describe.skipIf(process.platform !== "win32" && !required)("Windows Codex hooks", () => {
+  codexHookCases(runHook);
+
   test("injects the shared context without a sheet or Bash", () => {
     expect(runHook()).toEqual({ status: 0, out: mandate, err: "" });
     const result = runHook({ host: "powershell" });
@@ -483,8 +489,6 @@ describe.skipIf(process.platform !== "win32" && !required)("Windows Codex Sessio
 // that broke the sh hook on Windows.
 const museCommand = windowsCommand("Muse");
 const museMandate = readFileSync(join(pluginRoot, "hooks/session-start-muse.md"), "utf8");
-// The note as the hook prints it, line ending included: a Windows checkout
-// may give it CRLF, which muse-context.awk keeps.
 const museSheetNote = readFileSync(join(pluginRoot, "hooks/session-start-muse-sheet.md"), "utf8");
 
 function runMuseHook({ sheet, xdg, context = museMandate, pluginRootEnv, omitUserProfile, sessionHook } = {}) {
@@ -692,7 +696,7 @@ describe.skipIf(process.platform !== "win32" && !required)("Windows Copilot PreT
 // lines, and the cases name too few roles to be a valid Copilot sheet, so
 // each injecting Copilot case gets setup's note and each off one prints nothing.
 const sheetChecks = {
-  Codex: (sheet, off) => expect(runHook({ sheet })).toEqual({ status: 0, out: off ? "" : mandate, err: "" }),
+  Codex: (sheet, off) => expect(runHook({ sheet })).toEqual({ status: 0, out: codexInjectedFor(sheet, off), err: "" }),
   "GitHub Copilot": (sheet, off) => {
     if (off) expect(runCopilotHook("SessionStart", { sheet })).toEqual({ status: 0, out: "", err: "" });
     else expect(copilotSessionContext(sheet)).toEndWith(`\n\n${setupBlock}\n${asText(mandate.slice(mandate.indexOf(close)))}\n`);
@@ -761,7 +765,7 @@ const injected = (result, pick) => {
   return out.trim() ? (pick(JSON.parse(out)) ?? "") : "";
 };
 const offRuns = {
-  Codex: { run: (sheet) => output(runHook({ sheet: sheet ?? undefined })), mandate: mandate.trimEnd(), sheet: everyRoleSheet("gpt-5.5") },
+  Codex: { run: (sheet) => output(runHook({ sheet: sheet ?? undefined })), mandate: mandate.trimEnd(), ...codexOffExample },
   "GitHub Copilot": {
     run: (sheet) => injected(runCopilotHook("SessionStart", { sheet: sheet ?? undefined }), (out) => out.additionalContext),
     mandate: mandate.slice(0, mandate.indexOf(close)),

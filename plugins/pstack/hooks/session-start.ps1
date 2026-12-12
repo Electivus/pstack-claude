@@ -1,5 +1,7 @@
-param([string] $Runtime)
+param([string] $Runtime, [string] $EventKind)
 $ErrorActionPreference = 'Stop'
+# PowerShell also uses this encoding for Git's output on Windows.
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 function ReadHookFile([string] $name) {
     [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot $name), [System.Text.Encoding]::UTF8)
@@ -13,8 +15,6 @@ function HasOrdinal([string[]] $list, [string] $item) {
     $null -ne $list -and [Array]::IndexOf($list, $item) -ge 0
 }
 
-# muse-context.awk prints each file one line at a time, so its last line ends
-# with a newline even when the file's does not.
 function AsLines([string] $text) {
     if ($text -and -not $text.EndsWith("`n", [System.StringComparison]::Ordinal)) { $text + "`n" } else { $text }
 }
@@ -29,16 +29,28 @@ function Resolve-HomeDir([string] $value, [string] $defaultDir, [string] $userPr
     return (Join-Path $userProfile $defaultDir)
 }
 
+# Codex starts both hooks in the session directory.
+function Get-CodexProjectSheet {
+    try {
+        $root = git rev-parse --show-toplevel 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $root) { return }
+        $dir = Join-Path $root '.codex'
+        $file = Join-Path $dir 'pstack-models.md'
+        $link = [System.IO.FileAttributes]::ReparsePoint
+        if (([System.IO.File]::GetAttributes($dir) -band $link) -or
+            -not [System.IO.File]::Exists($file) -or
+            ([System.IO.File]::GetAttributes($file) -band $link)) { return }
+        return $file
+    } catch {
+        return
+    }
+}
+
 # copilot-context.awk's text() drops only the file's final newline.
 function AsText([string] $text) {
     if ($text.EndsWith("`n", [System.StringComparison]::Ordinal)) { $text.Substring(0, $text.Length - 1) } else { $text }
 }
 
-# sheet.awk's sheet_problems(), in its order and wording, and the role lines
-# whose entries are all model IDs or aliases, each with an optional known
-# effort, then a usable default effort, in models.json order. Muse keeps each
-# usable line. Copilot takes the lines only from a sheet with no problems. A
-# problem quotes no unchecked sheet text, since both reach the session context.
 function ModelSheet([string[]] $lines) {
     $models = [System.IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'models.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
     $efforts = @($models.efforts)
@@ -102,9 +114,12 @@ function ModelSheet([string[]] $lines) {
 # Each runtime's hooks file passes its own name, as for session-start.sh.
 switch -CaseSensitive ($Runtime) {
     'codex' {
-        $sheetRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-        $sheet = Join-Path $sheetRoot 'pstack-models.md'
-        $context = 'session-start-context.md'
+        $sheet = Get-CodexProjectSheet
+        if (-not $sheet) {
+            $sheetRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+            $sheet = Join-Path $sheetRoot 'pstack-models.md'
+        }
+        $context = if ($EventKind -ceq 'subagent') { 'subagent-start-codex.md' } else { 'session-start-context.md' }
     }
     'muse' {
         # A Linux Muse under WSL can reach powershell.exe through interop, and
@@ -154,22 +169,18 @@ if (Test-Path -LiteralPath $sheet -PathType Leaf) {
         $sheetLines = $null
     }
 }
-# Off drops the mandate. The Copilot and Muse hooks go on to inject the
-# sheet's checked role lines without it, as session-start.sh does.
 $off = 'off'.Equals($env:PSTACK_SESSION_HOOK, [System.StringComparison]::Ordinal) -or (HasOrdinal $sheetLines 'session hook: off')
-if ($off -and $Runtime -cne 'muse' -and $Runtime -cne 'copilot') {
+if ($off -and $Runtime -cnotin @('codex', 'muse', 'copilot')) {
     exit 0
 }
 
 $output = if ($off) { '' } else { ReadHookFile $context }
-# Muse reads stdout as plain context, so the sheet's checked role lines follow
-# the mandate, as muse-context.awk prints them.
-if ($Runtime -ceq 'muse') {
-    $output = AsLines $output
+if ($Runtime -cin @('codex', 'muse')) {
+    if ($Runtime -ceq 'muse') { $output = AsLines $output }
     $roleLines = if ($null -eq $sheetLines) { @() } else { @((ModelSheet $sheetLines).RoleLines) }
     if ($roleLines.Count -gt 0) {
         if (-not $off) { $output += "`n" }
-        $output += (AsLines (ReadHookFile 'session-start-muse-sheet.md')) + (($roleLines -join "`n") + "`n")
+        $output += (AsLines (ReadHookFile "session-start-$Runtime-sheet.md")) + (($roleLines -join "`n") + "`n")
     }
 }
 # Copilot reads one JSON object, as copilot-context.awk prints it: the mandate
@@ -204,5 +215,4 @@ if ($Runtime -ceq 'vibe') {
     $text = AsText $output
     $output = (ConvertTo-Json -InputObject @{ hook_specific_output = @{ additional_context = $text } } -Compress) + "`n"
 }
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::Write($output)

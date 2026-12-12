@@ -11,6 +11,7 @@ import openCode from "../plugins/pstack/opencode/index.js";
 import { MUSE_HOOKS, sessionHookOffIn } from "../tools/runtimes.mjs";
 import { fakeCtx, fakePi, pluginRoot, withEnv, world } from "./pi/harness.mjs";
 import { install } from "../plugins/pstack/pi/index.ts";
+import { codexOffExample } from "./session-hook-codex.mjs";
 import { everyRoleSheet, sessionHookOffCases } from "./session-hook-off.mjs";
 import { writeSheet } from "./session-hook-sheets.mjs";
 
@@ -21,14 +22,14 @@ const sessionStart = (hooksFile) => JSON.parse(read(hooksFile)).hooks.SessionSta
 
 // Run a session-start.sh command as its runtime starts it, under a fresh HOME
 // with `sheet` in `sheetDir`, and return its stdout.
-function runSh({ command, sheetDir, env = {} }, sheet) {
+function runSh({ command, sheetDir, env = {}, cwd = pluginRoot }, sheet) {
   const home = mkdtempSync(join(tmpdir(), "pstack-hook-off-"));
   try {
     if (sheet !== null) {
       mkdirSync(join(home, sheetDir), { recursive: true });
       writeSheet(join(home, sheetDir, "pstack-models.md"), sheet);
     }
-    const r = spawnSync("sh", ["-c", command], { cwd: pluginRoot, env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, ...env }, encoding: "utf8" });
+    const r = spawnSync("sh", ["-c", command], { cwd, env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, ...env }, encoding: "utf8" });
     expect({ status: r.status, err: r.stderr }).toEqual({ status: 0, err: "" });
     return r.stdout;
   } finally {
@@ -51,9 +52,9 @@ const shells = {
     sheet: everyRoleSheet("claude-opus-5"),
   },
   Codex: {
-    run: (sheet) => runSh({ command: sessionStart(JSON.parse(read(".codex-plugin/plugin.json")).hooks), sheetDir: ".codex" }, sheet),
+    run: (sheet) => runSh({ command: sessionStart(JSON.parse(read(".codex-plugin/plugin.json")).hooks), sheetDir: ".codex", cwd: tmpdir() }, sheet),
     mandate,
-    sheet: everyRoleSheet("gpt-5.5"),
+    ...codexOffExample,
   },
   "GitHub Copilot": {
     run: (sheet) =>
