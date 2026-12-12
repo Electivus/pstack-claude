@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { agentSkills } from "../tools/generate.mjs";
 import { MUSE_HOOKS, SESSION_START_STATUS, sheetReadersIn } from "../tools/runtimes.mjs";
+import { codexHookCases, codexInjectedFor, codexSubagent } from "./session-hook-codex.mjs";
 import { roleCases, sessionHookValues, sheetCasesFor, writeSheet } from "./session-hook-sheets.mjs";
 
 const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
@@ -30,8 +31,6 @@ const sessionStart = Object.fromEntries(
 );
 
 const museMandate = readFileSync(join(pluginRoot, "hooks/session-start-muse.md"), "utf8");
-// The note as the hook prints it, line ending included: a Windows checkout
-// may give it CRLF, which muse-context.awk keeps.
 const museSheetNote = readFileSync(join(pluginRoot, "hooks/session-start-muse-sheet.md"), "utf8");
 // Muse declares the hook inline in its native manifest and runs it with
 // MUSE_PLUGIN_ROOT set; its stdout is plain additional context. The argv is
@@ -55,6 +54,7 @@ const ROWS = {
 // Codex puts the plugin's path into the command string itself, so a hook can
 // run without CLAUDE_PLUGIN_ROOT in its environment.
 const expandRoot = (command, root) => command.replaceAll("${CLAUDE_PLUGIN_ROOT}", root);
+const codex = { hooks: "codex", cwd: tmpdir(), injectedFor: codexInjectedFor };
 
 // CODEX_HOME and CLAUDE_CONFIG_DIR are only present when the user has
 // relocated that runtime's directory. PLUGIN_ROOT is a generic name any shell
@@ -93,25 +93,23 @@ const runtimes = {
     sheetDir: ".claude",
     env: (sheetRoot) => ({ MINIMAX_DATA_DIR: join(sheetRoot, "..", "minimax-data") }),
   },
-  codex: { hooks: "codex", sheetDir: ".codex", env: () => ({}) },
+  codex: { ...codex, sheetDir: ".codex", env: () => ({}) },
   "codex with CODEX_HOME": {
-    hooks: "codex",
+    ...codex,
     sheetDir: "codex-home",
     env: (sheetRoot) => ({ CODEX_HOME: sheetRoot }),
   },
   // Codex may not export CLAUDE_PLUGIN_ROOT, and starts the hook in the
   // session's directory, so the hook finds the plugin from its own path.
   "codex without CLAUDE_PLUGIN_ROOT": {
-    hooks: "codex",
+    ...codex,
     sheetDir: ".codex",
-    cwd: tmpdir(),
     command: expandRoot(sessionStart.codex.hooks[0].command, pluginRoot),
     env: () => ({ CLAUDE_PLUGIN_ROOT: undefined }),
   },
   "codex with CODEX_HOME without CLAUDE_PLUGIN_ROOT": {
-    hooks: "codex",
+    ...codex,
     sheetDir: "codex-home",
-    cwd: tmpdir(),
     command: expandRoot(sessionStart.codex.hooks[0].command, pluginRoot),
     env: (sheetRoot) => ({ CLAUDE_PLUGIN_ROOT: undefined, CODEX_HOME: sheetRoot }),
   },
@@ -198,18 +196,18 @@ const runtimes = {
   },
 };
 
-function runHook(runtime, sheet, command, extraEnv = {}, sheetDirOverride) {
+function runHook(runtime, sheet, command, extraEnv = {}, options = {}) {
   const home = mkdtempSync(join(tmpdir(), "pstack-hook-"));
   const { sheetDir, env, cwd, hooks } = runtimes[runtime];
   command ??= runtimes[runtime].command ?? sessionStart[hooks].hooks[0].command;
-  const sheetRoot = join(home, sheetDirOverride ?? sheetDir);
+  const sheetRoot = join(home, options.sheetDir ?? sheetDir);
   if (sheet !== null) {
     mkdirSync(sheetRoot, { recursive: true });
     writeSheet(join(sheetRoot, "pstack-models.md"), sheet);
   }
   try {
     const r = spawnSync("sh", ["-c", command], {
-      cwd: typeof cwd === "function" ? cwd(home) : cwd,
+      cwd: options.cwd ?? (typeof cwd === "function" ? cwd(home) : cwd),
       env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, ...env(sheetRoot), ...extraEnv },
       encoding: "utf8",
     });
@@ -220,7 +218,7 @@ function runHook(runtime, sheet, command, extraEnv = {}, sheetDirOverride) {
 }
 
 test.skipIf(process.platform === "win32")("Vibe reads a sheet from a home ending in a newline", () => {
-  expect(runHook("vibe with VIBE_HOME", "session hook: off\n", undefined, {}, "vibe-home\n"))
+  expect(runHook("vibe with VIBE_HOME", "session hook: off\n", undefined, {}, { sheetDir: "vibe-home\n" }))
     .toEqual({ status: 0, out: "", err: "" });
 });
 
@@ -239,6 +237,7 @@ describe("SessionStart hook", () => {
   test("names the hook for Claude Code and Codex", () => {
     expect(sessionStart.claude.hooks[0].statusMessage).toBe(SESSION_START_STATUS);
     expect(sessionStart.codex.hooks[0].statusMessage).toBe(SESSION_START_STATUS);
+    expect(codexSubagent.statusMessage).toContain("pstack");
   });
 
   test.each([
@@ -521,6 +520,7 @@ describe("Copilot SessionStart context", () => {
     try {
       const run = (runtime) =>
         spawnSync("sh", ["-c", sessionStart[runtime].hooks[0].command], {
+          cwd: home,
           env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, COPILOT_PLUGIN_ROOT: pluginRoot },
           encoding: "utf8",
         }).stdout;
@@ -535,8 +535,9 @@ describe("Copilot SessionStart context", () => {
         encoding: "utf8",
       }).stdout;
       expect(minimax).toBe(minimaxMandate);
-      rmSync(join(home, ".claude"), { recursive: true });
       rmSync(join(home, ".codex"), { recursive: true });
+      expect(run("codex")).toBe(mandate);
+      rmSync(join(home, ".claude"), { recursive: true });
       mkdirSync(join(home, ".copilot"));
       writeFileSync(join(home, ".copilot", "pstack-models.md"), "session hook: off\n");
       expect(run("claude")).toBe(mandate);
@@ -545,6 +546,14 @@ describe("Copilot SessionStart context", () => {
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Codex routing and model preferences", () => {
+  codexHookCases(({ sheet = null, subagent, sessionHook, cwd, codexHome }) => {
+    const runtime = codexHome ? "codex with CODEX_HOME without CLAUDE_PLUGIN_ROOT" : "codex without CLAUDE_PLUGIN_ROOT";
+    const command = subagent ? expandRoot(codexSubagent.command, pluginRoot) : undefined;
+    return runHook(runtime, sheet, command, { PSTACK_SESSION_HOOK: sessionHook }, { cwd });
   });
 });
 
@@ -577,6 +586,12 @@ describe("Codex SessionStart without CLAUDE_PLUGIN_ROOT", () => {
   test("runs the shipped command from an install path with spaces, started in another directory", () =>
     withCopy("pstack 0.9", ({ root, project, home }) => {
       expect(run(expandRoot(shipped, root), { home, cwd: project })).toEqual({ status: 0, out: "mandate from pstack 0.9\n", err: "" });
+    }));
+
+  test("runs SubagentStart from an install path with spaces without the session mandate", () =>
+    withCopy("pstack 0.9", ({ root, project, home }) => {
+      const out = readFileSync(join(root, "hooks/subagent-start-codex.md"), "utf8");
+      expect(run(expandRoot(codexSubagent.command, root), { home, cwd: project })).toEqual({ status: 0, out, err: "" });
     }));
 
   test("reads the sheet through the plugin's own reader", () =>
@@ -830,19 +845,24 @@ describe("Antigravity SessionStart context", () => {
 });
 
 // awk expands escapes in a -v value, so a hooks directory passed that way
-// turns `\t` in the plugin root into a tab and the mandate files go unread.
+// turns `\t` in the plugin root into a tab and the hook files go unread.
 describe("a plugin root with a backslash", () => {
-  test("loads the same Copilot and Muse context as any other root", () => {
+  test("loads the same Codex, Copilot and Muse context as any other root", () => {
     const tmp = mkdtempSync(join(tmpdir(), "pstack-hook-"));
     const root = join(tmp, "back\\tslash", "pstack");
     try {
       for (const dir of ["hooks", "skills/setup-pstack/scripts"]) cpSync(join(pluginRoot, dir), join(root, dir), { recursive: true });
+      for (const dir of [".codex", ".config/muse"]) {
+        mkdirSync(join(tmp, dir), { recursive: true });
+        writeSheet(join(tmp, dir, "pstack-models.md"), "bug-fix: saved-model\n");
+      }
       const run = (runtime, rootVar, from) =>
         spawnSync("sh", [join(from, "hooks/session-start.sh"), runtime], {
+          cwd: tmp,
           env: { PATH: process.env.PATH, HOME: tmp, [rootVar]: from },
           encoding: "utf8",
         });
-      for (const [runtime, rootVar] of [["copilot", "COPILOT_PLUGIN_ROOT"], ["muse", "MUSE_PLUGIN_ROOT"]]) {
+      for (const [runtime, rootVar] of [["codex", "CLAUDE_PLUGIN_ROOT"], ["copilot", "COPILOT_PLUGIN_ROOT"], ["muse", "MUSE_PLUGIN_ROOT"]]) {
         const expected = run(runtime, rootVar, pluginRoot);
         expect(expected.stdout).toContain("poteto-mode");
         const got = run(runtime, rootVar, root);

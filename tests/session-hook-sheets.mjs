@@ -63,15 +63,6 @@ export function sheetCasesFor(runtime, file, tests) {
   return sheetCases;
 }
 
-// The role-line grammar both Muse SessionStart implementations must agree on:
-// session-start.sh, through sheet.awk and muse-context.awk, and
-// session-start.ps1 muse. The sheet decodes as above. A line that starts with
-// a space or tab is ignored, and the last line for a key wins. A known role's
-// line reaches the context, rebuilt as `role: value`, only when every
-// comma-separated entry is a model ID (`[a-z0-9][a-z0-9.-]*`), `auto`, or
-// `inherit-parent`, each with an optional known `@effort`. A usable default
-// effort follows, and roles print in models.json order. `roles` is what follows
-// the mandate and sheet note; an empty list means the mandate alone, or nothing with the hook off.
 // PSTACK_SESSION_HOOK values as [label, value, turns the hook off]. Only the
 // exact bytes `off` count, so a zero-width or soft-hyphen variant injects in
 // PowerShell as it does in sh.

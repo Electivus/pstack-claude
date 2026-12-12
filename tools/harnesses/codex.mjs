@@ -4,6 +4,7 @@ import {
   READ_SHEET_SH,
   SESSION_START_PS1,
   SESSION_START_SH,
+  SHEET_AWK,
   tierExamples,
   tierModelNamesSection,
   WINDOWS_OFF_CASES,
@@ -53,11 +54,11 @@ export default {
   modelNames: codexModelNamesSection,
   windowsHook: { form: "commandWindows", file: "hooks/codex-hooks.json" },
   sheetReaders: [
-    { file: SESSION_START_SH, through: [READ_SHEET_SH], cases: "tests/session-hook.test.mjs" },
+    { file: SESSION_START_SH, through: [READ_SHEET_SH, SHEET_AWK, `${PLUGIN}/hooks/plain-context.awk`], cases: "tests/session-hook.test.mjs" },
     { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
   ],
   reflect: { folder: "`.agents/skills/<skill>/`", stated: "the repository's `.agents/skills/<skill>/` for a project copy" },
-  sessionHookOff: { form: "silent", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
+  sessionHookOff: { form: "keeps-roles", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [
     {
       when: "a scheduled task in the ChatGPT desktop app",

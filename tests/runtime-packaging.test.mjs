@@ -185,12 +185,21 @@ function codexHookEvents(read) {
   return Object.keys(JSON.parse(read(hooks)).hooks);
 }
 
-describe("Codex hook discovery", () => {
+describe("Codex plugin discovery", () => {
   const pluginRoot = join(repoRoot, "plugins/pstack");
   const shipped = (rel) => (existsSync(join(pluginRoot, rel)) ? readFileSync(join(pluginRoot, rel), "utf8") : null);
 
-  test("Codex registers the shipped SessionStart hook", () => {
-    expect(codexHookEvents(shipped)).toContain("SessionStart");
+  test("Codex offers the packaged setup-pstack skill for onboarding", () => {
+    const { extensions } = JSON.parse(shipped(".codex-plugin/plugin.json"));
+    const setup = extensions?.["com.openai"]?.onboardingSkill;
+    expect(setup).toBe("./skills/setup-pstack/SKILL.md");
+    expect(shipped(setup)).toMatch(/^name: setup-pstack$/m);
+  });
+
+  test("Codex registers the hooks for main and delegated sessions", () => {
+    const events = codexHookEvents(shipped);
+    expect(events).toContain("SessionStart");
+    expect(events).toContain("SubagentStart");
   });
 
   test("an Agent Plugins manifest at the plugin root hides the hooks, as 0.9.83 did", () => {

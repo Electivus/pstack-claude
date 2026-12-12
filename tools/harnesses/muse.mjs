@@ -109,7 +109,7 @@ export default {
   modelNames: museModelNamesSection,
   windowsHook: { form: "powershell-argv", file: ".muse-plugin/plugin.json" },
   sheetReaders: [
-    { file: SESSION_START_SH, through: [READ_SHEET_SH, SHEET_AWK, `${PLUGIN}/hooks/muse-context.awk`], cases: "tests/session-hook.test.mjs" },
+    { file: SESSION_START_SH, through: [READ_SHEET_SH, SHEET_AWK, `${PLUGIN}/hooks/plain-context.awk`], cases: "tests/session-hook.test.mjs" },
     { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
   ],
   reflect: {

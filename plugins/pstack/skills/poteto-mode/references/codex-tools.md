@@ -70,9 +70,16 @@ Skills name Claude defaults (a single-role default for code/prose/judgment, a wo
 
 ## Session routing hook
 
-The native pstack plugin bundles the same `SessionStart` routing instruction as the Claude Code plugin, through `session-start.sh` on macOS and Linux and `session-start.ps1` on Windows. Codex runs the hook on startup, resume, clear, compact, and fork after the user trusts the hook through `/hooks`. The hook reads `session hook` from the Codex sheet, at the path in [setup-pstack's runtime table](../../setup-pstack/references/runtimes.md); `session hook: off` disables injection.
+Review both hooks in `/hooks` in the CLI or **Settings > Hooks** in the desktop app. The plugin runs `session-start.sh` on macOS and Linux and `session-start.ps1` on Windows.
 
-A skills-only installation does not include plugin hooks. Request `poteto-mode` explicitly or add a standing instruction to `AGENTS.md` in that case.
+- `SessionStart` adds the routing instruction on startup, resume, clear, compact, and fork.
+- `SubagentStart` gives pstack delegates a short reminder to follow their brief. Keep the worker and skill paths in the brief so it also works without the hook. The parent owns the playbook.
+
+Both hooks look for `.codex/pstack-models.md` at the Git root of the current worktree. A project sheet replaces the whole user sheet. Otherwise they use `$CODEX_HOME/pstack-models.md`, which defaults to `~/.codex/pstack-models.md`. Use [setup-pstack](../../setup-pstack/references/runtimes.md#codex) to choose the scope.
+
+The hooks add valid role lines and the default effort to the conversation. They ignore other prose. Apply these choices to pstack dispatches under [Subagent policy](#subagent-policy). The hooks do not change the running model or grant permission to delegate. An exact `session hook: off` line or `PSTACK_SESSION_HOOK=off` suppresses routing and the delegate reminder. The model and effort lines still load.
+
+With a skills-only installation or unapproved hooks, request `poteto-mode` explicitly. You can put standing instructions and your chosen model and effort rows in `AGENTS.md` for that scope. Keep only one copy of those rows once the hooks load them.
 
 ## Driver and bundled skills pstack references
 

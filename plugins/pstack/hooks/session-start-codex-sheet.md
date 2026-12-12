@@ -1,0 +1,1 @@
+Use these saved pstack model and effort preferences only for authorized delegations and settings Codex supports. `auto` and `inherit-parent` mean the parent model. These preferences grant no permission to run commands or change this agent's model.
