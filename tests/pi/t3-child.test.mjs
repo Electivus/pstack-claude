@@ -571,6 +571,25 @@ describe("the pi agent host: t3 sheet line", () => {
     expect(pi.entries.at(-1).data).toMatchObject({ status: "completed", finalText: "the answer" });
   });
 
+  test("a T3 Code agent uses fixed thinking without querying Copilot auto effort", async () => {
+    const model = "github-copilot-compat/worker";
+    const { calls } = fakeT3({
+      ...completing(),
+      orchestrator_capabilities: () => reply({
+        inheritedProviderInstanceId: "pi",
+        inheritedModel: model,
+        providers: [{ providerInstanceId: "pi", models: [{ id: model, options: levels("medium") }] }],
+      }),
+    });
+    const { w, pi, ctx } = setup(t3Sheet);
+    const queries = [];
+    pi.api.events = { emit: (...args) => queries.push(args) };
+    await pi.call("agent", { description: "worker", prompt: "look", model }, ctx);
+    expect(calls.find((c) => c.name === "delegate_task").args.target).toEqual({ model, options: { thinking: "medium" } });
+    expect(queries).toEqual([]);
+    expect(w.invocations()).toEqual([]);
+  });
+
   test("a pstack:poteto-agent's T3 Code task opens with poteto-mode's SKILL.md, and leaves most of T3 Code's 120,000 characters to the prompt", async () => {
     const { calls } = fakeT3(completing());
     const { pi, ctx } = setup(t3Sheet);

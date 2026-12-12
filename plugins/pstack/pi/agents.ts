@@ -21,6 +21,7 @@ import { checkEffort, DEPTH_FLAG, GENERAL_PURPOSE, InvalidValueError, projectRoo
 import { ensureWorktree, planWorktree, settleWorktree, type Worktree, worktreeSchema } from "./worktree.ts";
 
 const STATUS_KEY = "pstack-agents";
+const COPILOT_COMPAT_PREFIX = "github-copilot-compat/";
 // Claude Code lets agents nest three layers below the main session and withholds
 // the Agent tool at the third.
 const MAX_SPAWN_DEPTH = 3;
@@ -34,14 +35,13 @@ type EndedStatus = Static<typeof endedStatus>;
 const hostSchema = Type.Union([Type.Literal("rpc"), Type.Literal("hc"), Type.Literal("t3"), Type.Literal("orca"), Type.Literal("rex"), Type.Literal("tmux"), Type.Literal("wt")]);
 type Host = Static<typeof hostSchema>;
 
-// Fixed when the agent starts and reused by every launch of it, so a resume
-// runs the same session, model, thinking, system prompt, and worktree.
 const identitySchema = Type.Object({
   id: Type.String(),
   description: Type.String(),
   subagentType: Type.String(),
   model: Type.Optional(Type.String()),
   thinking: Type.Optional(Type.String()),
+  copilotEffortFromSession: Type.Optional(Type.Literal(true)),
   readonly: Type.Optional(Type.Literal(true)),
   // The only tools the child gets, from its agent file's `tools:`.
   tools: Type.Optional(Type.Array(Type.String())),
@@ -169,10 +169,11 @@ export function childToolList(tools: string[]): string[] {
   return modifiers || tools.some((name) => name.startsWith("mcp__")) ? tools : [...tools, "mcp__"];
 }
 
-function childArgs(identity: AgentIdentity, depth: number): string[] {
+function childArgs(identity: AgentIdentity, depth: number, copilotAutoEffort: boolean): string[] {
   const args = ["--session-id", identity.sessionId, "--session-dir", identity.sessionDir];
   if (identity.model) args.push("--model", identity.model);
-  if (identity.thinking) args.push("--thinking", identity.thinking);
+  if (copilotAutoEffort) args.push("--copilot-auto-effort");
+  else if (identity.thinking) args.push("--thinking", identity.thinking);
   if (identity.systemPromptFile) args.push("--append-system-prompt", identity.systemPromptFile);
   // @gotgenes/pi-permission-system 42.0.0 names a forwarded ask's agent from this tag in the child's
   // system prompt, and picks its per-agent permission policy by that name; without it the parent's
@@ -329,6 +330,7 @@ export class AgentRunner {
       subagentType: type,
       model,
       thinking,
+      copilotEffortFromSession: effort === undefined && host !== "t3" && model?.startsWith(COPILOT_COMPAT_PREFIX) ? true : undefined,
       readonly: params.readonly || undefined,
       tools: def.tools,
       sessionId: randomUUID(),
@@ -393,7 +395,6 @@ export class AgentRunner {
   private spawnChild(identity: AgentIdentity, prompt: string): { child: AgentChild; host: Host; t3RequestId?: string } {
     const { command, args } = this.settings.pi;
     const base = [...args, "--extension", join(this.settings.pluginRoot, "pi", "index.ts"), "--skill", join(this.settings.pluginRoot, "skills")];
-    const flags = childArgs(identity, this.settings.depth);
     // T3 Code runs a task in its thread's folder, so an agent in a worktree must not hand its own agents to T3 Code.
     const env = { [PARENT_SESSION_ENV]: this.ownSessionId, ...(identity.worktree && T3_ENV_REMOVED) };
     const host = identity.host ?? "rpc";
@@ -413,6 +414,7 @@ export class AgentRunner {
       const launch = { title: identity.description, model: identity.model, thinking: identity.thinking, threadId: identity.t3ThreadId, requestId, onWorktree: identity.hostWorktree && onWorktree, graceMs: this.settings.killGraceMs, onStart };
       return { child: new T3Child(t3, launch, identity.t3ThreadId ? prompt : t3Brief(identity, prompt)), host, t3RequestId: requestId };
     }
+    const flags = childArgs(identity, this.settings.depth, this.usesCopilotAutoEffort(identity));
     // An interactive pi asks whether to trust the project before it reports any status; the parent already decided.
     const interactiveArgs = [...base, ...flags, this.projectTrusted ? "--approve" : "--no-approve"];
     // A terminal agent's session is a Pi session file, so outside herdr-core, Orca, Rex, tmux or Windows Terminal an RPC child resumes it.
@@ -489,6 +491,20 @@ export class AgentRunner {
     if (host === "orca" && identity.hostWorktree && !workspace) throw new Error(`Agent ${identity.id} has no Orca workspace yet; message it from a Pi session inside Orca.`);
     const child = new PiChild(command, [...base, "--mode", "rpc", ...flags], { cwd: identity.cwd, env, exitGraceMs: this.settings.exitGraceMs, onActivity: () => this.showStatus() }, prompt);
     return { child, host: "rpc" };
+  }
+
+  private usesCopilotAutoEffort(identity: AgentIdentity): boolean {
+    const sessionId = this.ownSessionId;
+    if (!sessionId || !identity.copilotEffortFromSession || !identity.model?.startsWith(COPILOT_COMPAT_PREFIX)) return false;
+    const modelId = identity.model.slice(COPILOT_COMPAT_PREFIX.length);
+    if (!modelId) return false;
+    let enabled = false;
+    this.pi.events?.emit("github-copilot-compat:query-auto-effort", {
+      sessionId,
+      modelId,
+      reply: (answer: unknown) => { enabled = answer === true; },
+    });
+    return enabled;
   }
 
   private track(id: string, handle: Pick<RunningRecord, "pid" | "pidStart"> | Pick<RunningRecord, "t3TaskId">): void {
