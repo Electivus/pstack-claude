@@ -153,6 +153,26 @@ test("Pi cuts a running child at a tree switch or fork even if restoration recor
   }
 });
 
+test("Pi keeps the original branch point when a clone flattens a tree or recreates a label", () => {
+  const shared = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")], [4, piMessage("waiting")]];
+  const branch = [10, { ...piMessage("new branch"), parentId: "4" }];
+  const source = piSession("source", [
+    ...shared, [5, piAgent("source", "child")], [6, piAgent("source", "child", "running")], [8, piAgent("source", "child")],
+    branch, [11, { type: "label", targetId: "4", label: "bookmark" }],
+  ]);
+  piSession("child", [[3, piMessage("inherited")], [7, piMessage("unrelated", "toolResult")]], { owner: "source" });
+  const clone = (id, extra, parentSession = source) => piSession(id, [
+    ...shared, extra, [13, piAgent("source", "child", "stopped")], [14, piMessage("review")],
+  ], { parentSession, timestamp: new Date(12000).toISOString() });
+  const tree = clone("tree", branch);
+  const label = clone("labeled", [11.5, { type: "label", targetId: "4", label: "bookmark" }]);
+  for (const file of [tree, label, clone("again", branch, tree)]) {
+    const p = plan(file);
+    expect(p.rows.filter((r) => r.source === 2).map((r) => r.text)).toEqual(["inherited"]);
+    expect(p.gaps).toBe(0);
+  }
+});
+
 test("Pi recovers nested tool output once, even without the opening prompt in context", () => {
   const main = piSession("main", [[1, piMessage("before")], [8, piAgent("main", "child")], [9, { type: "compaction", summary: "summary" }]]);
   piSession("child", [
