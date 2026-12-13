@@ -93,12 +93,12 @@ const piAgent = (owner, sessionId, status = "completed") => ({
   type: "custom", customType: "pstack-agents", data: { status, agent: { sessionDir: agents(owner), sessionId } },
 });
 
-function piSession(id, entries, { owner, parentSession } = {}) {
+function piSession(id, entries, { owner, parentSession, timestamp } = {}) {
   const dir = owner ? agents(owner) : join(home, "custom sessions");
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `2026-12-12T10-11-12-000Z_${id}.jsonl`);
   writeFileSync(path, jsonl([
-    { type: "session", version: 3, cwd: home, id, parentSession },
+    { type: "session", version: 3, cwd: home, id, parentSession, timestamp },
     ...entries.map(([time, record], i) => ({
       id: String(time), timestamp: new Date(time * 1000).toISOString(), parentId: i ? String(entries[i - 1][0]) : null, ...record,
     })),
@@ -122,6 +122,18 @@ test("Pi plans the active fork's recorded runs, not later work in the same child
   ]);
   expect(p.gaps).toBe(0);
   expect(p.reviewers).toBe(0);
+});
+
+test("Pi bounds an unfinished inherited run at the fork and reports undated evidence", () => {
+  const prefix = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")]];
+  const parentSession = piSession("source", [...prefix, [8, piAgent("source", "child")]]);
+  const fork = piSession("fork", [...prefix, [9, piMessage("local")]], { parentSession, timestamp: new Date(4000).toISOString() });
+  piSession("child", [
+    [3, piMessage("inherited")], [5, { ...piMessage("unknown"), timestamp: undefined }], [7, piMessage("past fork")],
+  ], { owner: "source" });
+  const p = plan(fork);
+  expect(p.rows.map((r) => r.text)).toEqual(["opening", "local", "inherited"]);
+  expect(p.manifest.gaps).toMatchObject([{ line: 3 }]);
 });
 
 test("Pi recovers nested tool output once, even without the opening prompt in context", () => {

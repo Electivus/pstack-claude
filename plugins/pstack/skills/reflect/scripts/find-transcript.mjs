@@ -154,6 +154,13 @@ export function* piBranchEntries(entries, leaf) {
   }
 }
 
+export function piAgent(record) {
+  if (record.type !== "custom" || record.customType !== "pstack-agents") return null;
+  const { sessionDir, sessionId } = record.data?.agent ?? {};
+  if (typeof sessionDir !== "string" || sessionDir.includes("\0") || typeof sessionId !== "string" || !PI_SESSION_ID.test(sessionId)) return null;
+  return { sessionDir, sessionId };
+}
+
 // The opening prompt is the first user message on that path, which may not be
 // the first one in file order.
 async function piBranch(header, records) {
@@ -162,12 +169,10 @@ async function piBranch(header, records) {
   for await (const record of records) {
     if (typeof record?.id !== "string") continue;
     const isUser = record.type === "message" && record.message?.role === "user";
-    const agent = record.type === "custom" && record.customType === "pstack-agents" ? record.data?.agent : null;
-    const { sessionDir, sessionId } = agent ?? {};
     entries.set(record.id, {
       parentId: record.parentId ?? null,
       prompt: isUser ? text(record.message.content) || null : null,
-      agent: typeof sessionDir === "string" && typeof sessionId === "string" ? { sessionDir, sessionId } : null,
+      agent: piAgent(record),
     });
     leaf = record.id;
   }
@@ -226,7 +231,7 @@ async function findMatchingTranscript(projectsDir, fragment, workspace, activePi
   if (active) {
     try {
       const result = await readTranscript(active, workspace, true);
-      if (result?.prompt?.includes(fragment)) return { path: active, ...result, activePi: true };
+      if (result?.prompt?.includes(fragment)) return { path: active, ...result };
       if (result) checkedPiPath = active;
     } catch (error) {
       rethrowUnlessRemoved(error);
@@ -268,10 +273,10 @@ export function subagentTranscripts(path) {
 const PI_SESSION_NAME = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_(.+)\.jsonl$/u;
 const PI_SESSION_ID = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/u;
 
-function trustedPiAgentDir({ path, activePi, piHeader }) {
+function trustedPiAgentDir({ path, piHeader }) {
   try {
     const root = realpathSync(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"));
-    if (activePi) return root;
+    if (activePiCandidate(dirname(path), process.env.PI_SESSION_FILE) === path) return root;
     return PI_SESSION_NAME.exec(basename(path))?.[1] === piHeader.id && dirname(dirname(realpathSync(path))) === join(root, "sessions") ? root : null;
   } catch {
     return null;
@@ -300,24 +305,25 @@ async function piParentHeader(file, sessionDir, agentDir) {
   }
 }
 
-async function piSubagentTranscripts(match) {
+export async function piSubagentTranscripts(match, gaps = [], realAgentDir = trustedPiAgentDir(match)) {
   if (!match.piAgents.length) return [];
-  const realAgentDir = trustedPiAgentDir(match);
-  if (!realAgentDir) return [];
   const directories = new Map();
-  for (const { sessionDir, sessionId } of match.piAgents) {
-    if (sessionDir.includes("\0") || !PI_SESSION_ID.test(sessionId)) continue;
-    const dir = resolve(sessionDir);
-    if (!directories.has(dir)) directories.set(dir, new Set());
-    directories.get(dir).add(sessionId);
+  for (const agent of match.piAgents) {
+    const dir = resolve(agent.sessionDir);
+    if (!directories.has(dir)) directories.set(dir, new Map());
+    const ids = directories.get(dir);
+    if (!ids.has(agent.sessionId)) ids.set(agent.sessionId, []);
+    ids.get(agent.sessionId).push(agent);
   }
   const needed = new Set([...directories.keys()].map((dir) => basename(dirname(dir))));
   const owners = new Set();
+  const forks = [];
   let header = match.piHeader;
-  while (header && typeof header.id === "string" && PI_SESSION_ID.test(header.id) && !owners.has(header.id)) {
+  while (realAgentDir && header && typeof header.id === "string" && PI_SESSION_ID.test(header.id) && !owners.has(header.id)) {
     owners.add(header.id);
     needed.delete(header.id);
     if (!needed.size) break;
+    if (header.parentSession) forks.push(Date.parse(header.timestamp));
     header = await piParentHeader(header.parentSession, dirname(match.path), realAgentDir);
   }
   const files = new Map();
@@ -329,13 +335,16 @@ async function piSubagentTranscripts(match) {
     try {
       if (realpathSync(root) !== realAgentDir || realpathSync(dir) !== realDir) continue;
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (!entry.isFile() || !ids.has(PI_SESSION_NAME.exec(entry.name)?.[1])) continue;
+        const sessionId = PI_SESSION_NAME.exec(entry.name)?.[1];
+        if (!entry.isFile() || !ids.has(sessionId)) continue;
         const path = join(dir, entry.name);
         try {
           const realPath = join(realDir, entry.name);
           if (files.has(realPath) || realpathSync(path) !== realPath) continue;
           const stat = lstatSync(path, { throwIfNoEntry: false });
-          if (stat?.isFile()) files.set(realPath, { path, mtime: stat.mtimeMs });
+          if (!stat?.isFile()) continue;
+          files.set(realPath, { path, mtime: stat.mtimeMs, sessionId, realAgentDir, forks, events: ids.get(sessionId) });
+          ids.delete(sessionId);
         } catch {
           continue;
         }
@@ -344,7 +353,12 @@ async function piSubagentTranscripts(match) {
       continue;
     }
   }
-  return [...files.values()].sort((a, b) => a.mtime - b.mtime).map(({ path }) => path);
+  for (const ids of directories.values()) {
+    for (const events of ids.values()) {
+      gaps.push({ path: match.path, line: events[0].line, reason: "unavailable Pi child transcript" });
+    }
+  }
+  return [...files.values()].sort((a, b) => a.mtime - b.mtime);
 }
 
 async function main(argv) {
@@ -359,7 +373,7 @@ async function main(argv) {
     return 1;
   }
   const { path, piAgents } = match;
-  const children = piAgents ? await piSubagentTranscripts(match) : subagentTranscripts(path);
+  const children = piAgents ? (await piSubagentTranscripts(match)).map((child) => child.path) : subagentTranscripts(path);
   console.log([path, ...children].join("\n"));
   return 0;
 }

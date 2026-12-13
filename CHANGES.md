@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.210 - Reflect follows the Pi agent runs on the active branch
+
+Reflect on Pi now starts from the current session file, even when compaction has hidden the opening prompt. It includes nested agents, reports missing child transcripts, and leaves out work that another branch added to a shared agent transcript.
+
 ## 0.9.209 - List the routing skills without loading every description
 
 Claude Code and Pi now list 14 pstack skills to the model instead of 69. The routing hook can still invoke `poteto-mode` and its six direct entries. The other 55 skills keep Cursor's `disable-model-invocation: true` so their descriptions stay out of the prompt. You can still type any skill's slash command, including `/skill:reflect` on Pi. When a workflow needs one of these skills, it reads the file by path. Pi's compact setting still adds the path to the principles.

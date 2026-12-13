@@ -28,7 +28,7 @@ Keep a finding only if it will still hold in six months, would change what a fut
 
 ## Locate the session
 
-On Codex, skip the prompt finder and use the indexed session in [Review the evidence](#review-the-evidence). On Pi use the Pi mapping's finder. Other hosts with their own transcript instructions follow their mapping.
+On Codex and Pi, skip the prompt finder and use the current session in [Review the evidence](#review-the-evidence). On Pi, if `$PI_SESSION_FILE` is unset, use only the conversation in context and report that no transcript is available. Other hosts with their own transcript instructions follow their mapping.
 
 On Claude Code, to read turns compacted out of your context, find the transcript in Claude Code's per-project transcripts directory at `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<encoded-cwd>/`. Do not glob across `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/`. That crosses workspace boundaries and reads private chats from unrelated projects. Run the finder at `skills/reflect/scripts/find-transcript.mjs` under the installed plugin with the projects directory and a fragment of the conversation's opening user prompt. `claude-project-dir.mjs` beside it prints this session's projects directory, wherever the shell has moved since:
 
@@ -40,10 +40,14 @@ It prints the first path whose opening typed prompt carries the fragment. Each l
 
 ## Review the evidence
 
-On Claude Code, Pi and Codex, freeze the review once, before starting any reviewers. Run [plan-review.mjs](scripts/plan-review.mjs) from the session's original working directory. Choose the command for this host. On Claude Code and Pi pass the main transcript first, then every child path the finder returned, each as one argument.
+On Claude Code, Pi and Codex, freeze the review once, before starting any reviewers. Run [plan-review.mjs](scripts/plan-review.mjs) from the session's original working directory. Choose the command for this host. On Claude Code pass the main transcript first, then every child path the finder returned, each as one argument.
 
 ```bash
+# Codex
 node "<plugin>/skills/reflect/scripts/plan-review.mjs" --codex
+# Pi
+node "<plugin>/skills/reflect/scripts/plan-review.mjs" "$PI_SESSION_FILE"
+# Claude Code
 node "<plugin>/skills/reflect/scripts/plan-review.mjs" "<main.jsonl>" "<child.jsonl>"
 ```
 
@@ -58,7 +62,7 @@ Check off each completed file and record its findings in a short ledger in the p
 
 As coordinator, join split exchanges, verify the evidence against the cited lines, merge duplicates across parent and child, resolve disagreements, and apply the skill checks above. Report parts covered, missing history and any output already truncated by the host. Keep raw logs out of the report. Remove only this run's temporary directory when finished, including after a failed review.
 
-If planning fails, disclose the gap. On Codex follow the mapping's fallback. For a large Claude Code or Pi transcript, index it in one call with the path the finder printed. The call prints the index path first, so later calls can read the index, pass it on, and delete it, even when indexing fails:
+If planning fails, disclose the gap. On Codex follow the mapping's fallback. For a large transcript, index it in one call. Use `$PI_SESSION_FILE` on Pi or the path the finder printed on Claude Code. The call prints the index path first, so later calls can read the index, pass it on, and delete it, even when indexing fails:
 
 ```bash
 index=$(mktemp) && echo "$index" && node "<plugin>/skills/reflect/scripts/index-transcript.mjs" "<transcript path>" > "$index"
