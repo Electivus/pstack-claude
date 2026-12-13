@@ -323,7 +323,11 @@ export async function piSubagentTranscripts(match, gaps = [], realAgentDir = tru
     owners.add(header.id);
     needed.delete(header.id);
     if (!needed.size) break;
-    if (header.parentSession) forks.push(Date.parse(header.timestamp));
+    if (header.parentSession && match.piTimes) {
+      // Pi dates the fork when it creates the file, not when the copied branch ended.
+      const created = Date.parse(header.timestamp);
+      forks.push(match.piTimes.find((time) => time < created) ?? created);
+    }
     header = await piParentHeader(header.parentSession, dirname(match.path), realAgentDir);
   }
   const files = new Map();
