@@ -324,10 +324,22 @@
       "since": "0.9.145",
       "upstream": "not-proposed"
     },
+    "plugins/pstack/skills/statechart/scripts/lean/ir.ts": {
+      "kind": "policy",
+      "why": "Looks up standard case tags with Object.hasOwn, so a case tag named after an Object.prototype member such as `toString` passes through instead of printing the inherited function.",
+      "since": "0.9.209",
+      "upstream": "not-proposed"
+    },
     "plugins/pstack/skills/statechart/scripts/lean/run.ts": {
       "kind": "policy",
       "why": "Checks Lake's bundled Lean version, limits toolchain children to the named environment used by the port, matches qualified replay targets by their full suffix, and spawns abortable children in their own process group on POSIX so AbortSignal kills descendants that inherit stdio pipes via killGroup.",
       "since": "0.9.179",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/statechart/scripts/lean/toolchain.ts": {
+      "kind": "policy",
+      "why": "Looks up supported Lean releases with Object.hasOwn, so a lean-toolchain pinned to `valueOf`, the one Object.prototype member that keeps its name through parseLeanToolchain, is refused as unsupported instead of crashing on the inherited function.",
+      "since": "0.9.209",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/statechart/scripts/passes/label.ts": {
