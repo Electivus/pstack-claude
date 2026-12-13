@@ -184,6 +184,25 @@ export function sections(entries) {
   return current;
 }
 
+export function checkSkillProbe(entries, skill) {
+  const principle = /^\*\*Meta\*\*\n\n- \*\*([^*]+?)\.\*\*/m.exec(skill)?.[1];
+  if (!principle) throw new Error("No Meta principle found in poteto-mode's SKILL.md");
+
+  const isReply = (e) => e.type === "message" && e.message.role === "assistant";
+  const first = entries.findIndex(isReply);
+  if (first === -1) throw new Error("The child recorded no assistant turn");
+  const { addendum } = sections(entries.slice(0, first));
+  if (!addendum?.includes(skill)) throw new Error("poteto-mode's SKILL.md is missing or incomplete in the child's initial system prompt");
+
+  const turns = entries.filter(isReply).map((e) => e.message);
+  if (turns.some((m) => m.content.some((p) => p.type === "toolCall"))) throw new Error("The child made a tool call during the skill probe");
+  const answer = textOf(turns.at(-1)).trim();
+  if (!answer.includes(principle)) {
+    const result = answer === "UNKNOWN" ? "answered UNKNOWN" : "did not name the expected principle";
+    throw new Error(`The child received the full poteto-mode skill including Meta but ${result}`);
+  }
+}
+
 export const assistantModels = (entries) =>
   new Set(entries.filter((e) => e.type === "message" && e.message.role === "assistant").map((e) => `${e.message.provider}/${e.message.model}`));
 
