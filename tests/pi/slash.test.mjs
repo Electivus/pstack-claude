@@ -1,9 +1,9 @@
 // slash.ts copies pi's slash expansion, which pi does not export. Its helpers are checked here against the
 // installed pi's own, so a pi release that changes them fails instead of drifting.
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { expandSlash, parseCommandArgs, stripFrontmatter, substituteArgs } from "../../plugins/pstack/pi/slash.ts";
@@ -87,6 +87,38 @@ describe("a skill expands as a pi session expands it, from a package and from th
         ({ session } = await pi.createAgentSession({ cwd, agentDir, resourceLoader, sessionManager: pi.SessionManager.inMemory() }));
         for (const text of ["/skill:packaged", "/skill:packaged with  arguments ", "/skill:personal", "/skill:absent a"]) {
           expect([text, expandSlash(api.getCommands(), text)]).toEqual([text, session._expandSkillCommand(text)]);
+        }
+      } finally {
+        session?.dispose();
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+describe("pstack skill invocation", () => {
+  for (const [label, entry] of Object.entries(sessionPis)) {
+    test(`${label} lists the routing and unflagged skills but expands every slash command`, async () => {
+      const pi = await import(pathToFileURL(entry()).href);
+      const root = mkdtempSync(join(tmpdir(), "pstack-policy-"));
+      let session;
+      try {
+        const agentDir = join(root, "agent");
+        const skillsDir = join(import.meta.dir, "../../plugins/pstack/skills");
+        const resourceLoader = new pi.DefaultResourceLoader({
+          cwd: root, agentDir, noExtensions: true, noContextFiles: true, noSkills: true, additionalSkillPaths: [skillsDir],
+        });
+        await resourceLoader.reload();
+        ({ session } = await pi.createAgentSession({ cwd: root, agentDir, resourceLoader, sessionManager: pi.SessionManager.inMemory() }));
+        const listed = [...session.systemPrompt.matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]).sort();
+        expect(listed).toEqual([
+          "architect", "arena", "deslop", "fix-ci", "fix-merge-conflicts", "get-pr-comments", "how", "interrogate",
+          "make-pr-easy-to-review", "poteto-mode", "setup-pstack", "tdd", "what-did-i-get-done", "why",
+        ]);
+        for (const file of new Bun.Glob("*/SKILL.md").scanSync(skillsDir)) {
+          const name = basename(dirname(file));
+          const body = stripFrontmatter(readFileSync(join(skillsDir, file), "utf8")).trim();
+          expect(session._expandSkillCommand(`/skill:${name}`)).toContain(body);
         }
       } finally {
         session?.dispose();
