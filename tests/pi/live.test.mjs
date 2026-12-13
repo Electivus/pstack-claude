@@ -275,10 +275,11 @@ suite("pstack on live pi", () => {
     async () => {
       await withParent(async (parent) => {
         await parent.run(
-          'Make one agent tool call in the foreground with subagent_type "pstack:poteto-agent", description "skilled", prompt "Without calling any tool, reply with only the name of the one principle that the poteto-mode skill lists under its Meta heading. If you were not given that skill, reply with exactly one word: UNKNOWN". Then reply with exactly one word: ok.',
+          'Make one agent tool call in the foreground with subagent_type "pstack:poteto-agent", description "skilled", prompt "Use only the poteto-mode SKILL.md in your system prompt. Under Principles, find the bold Meta label. Without calling any tool, reply with only the name of the principle immediately below it. If the skill is absent, reply UNKNOWN". Then reply with exactly one word: ok.',
         );
         const record = agentByDescription(await parent.sessionFile(), "skilled").at(-1);
         expect(record.status).toBe("completed");
+        expect(record.agent.subagentType).toBe("pstack:poteto-agent");
         checkSkillProbe(childEntries(record), agentBody("skills/poteto-mode/SKILL.md"));
       });
     },
