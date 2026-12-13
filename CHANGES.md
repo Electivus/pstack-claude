@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.211 - Reflect follows the Pi agent runs on the active branch
+
+Reflect on Pi now starts from the current session file, even when compaction has hidden the opening prompt. It includes nested agents, reports missing child transcripts, and leaves out work that another branch added to a shared agent transcript.
+
 ## 0.9.210 - Pi waits for Orca and Rex runs to settle, and statechart preserves Lean case names
 
 Pi now keeps Orca and Rex tabs open until the child signals that its run has settled. If an extension queues a follow-up while Pi is finishing a turn, the parent gets the final reply. In `statechart`, Lean case tags such as `toString` keep their names, and a toolchain named `valueOf` now gets the unsupported-version error. This sync with [upstream](https://github.com/michael-denyer/pstack-claude/commit/6ebb13ae532cc41940b4b03a1034cb2bcf981fbb) also updates the README artwork and plugin icon.

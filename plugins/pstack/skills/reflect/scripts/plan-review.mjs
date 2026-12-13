@@ -6,7 +6,7 @@ import { createReadStream, mkdtempSync, realpathSync, rmSync, statSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codexHistory } from "./codex-history.mjs";
-import { isPiHeader, jsonlLines, piBranchEntries } from "./find-transcript.mjs";
+import { isPiHeader, jsonlLines, piAgent, piBranchEntries, piSubagentTranscripts } from "./find-transcript.mjs";
 
 const budget = 96 * 1024;
 
@@ -95,22 +95,56 @@ async function* records(path, size) {
   }
 }
 
+// A fork can resume the same child file as its source. Only the runs
+// recorded on this branch belong to it, not intervening or later resumes.
+function piRuns({ events, forks }) {
+  const runs = [];
+  let run;
+  for (const { running, time, until, line } of events) {
+    if (!Number.isFinite(time)) throw new Error("undated Pi child run");
+    if (!running) {
+      if (run) run.end = Math.min(run.end, time);
+      else if (!runs.length) runs.push({ start: -Infinity, end: time });
+      run = undefined;
+      continue;
+    }
+    if (run && time <= run.end) continue;
+    let end = until;
+    for (const fork of forks) {
+      if (fork.line >= line) end = Math.min(end, fork.time);
+    }
+    if (Number.isNaN(end)) throw new Error("undated Pi branch point");
+    run = { start: time, end };
+    runs.push(run);
+  }
+  return runs;
+}
+
 // Store just the links on the first pass. A discarded Pi branch can contain
 // prompts, agents and compactions the user never saw on the current branch.
-async function activeBranch(path, size, gaps) {
+async function activeBranch(path, size, gaps, runs) {
   const entries = new Map();
   let leaf;
+  let previous;
   for await (const { record, line } of records(path, size)) {
     if (!record) continue;
     if (!leaf && isPiHeader(record)) continue;
     if (typeof record.id !== "string") continue;
-    entries.set(record.id, { parentId: record.parentId, line });
-    leaf = record.id;
+    const time = Date.parse(record.timestamp);
+    if (runs && !Number.isFinite(time)) gaps.push({ path, line, reason: "undated Pi child entry" });
+    const until = runs ? runs.find(({ start, end }) => time >= start && time <= end)?.end : Infinity;
+    entries.set(record.id, { id: record.id, parentId: record.parentId, line, until, time, branched: previous !== record.parentId });
+    previous = record.id;
+    if (until !== undefined) leaf = record.id;
   }
-  const active = new Set();
+  const active = new Map();
   let parent;
+  let branched = false;
+  let cutoff = Infinity;
   for (const entry of piBranchEntries(entries, leaf)) {
-    active.add(entry.line);
+    if (branched) cutoff = Math.min(cutoff, entry.time);
+    if (entry.until !== undefined) active.set(entry.line, { id: entry.id, line: entry.line, time: entry.time, until: Math.min(entry.until, cutoff) });
+    branched = entry.branched;
     parent = entry.parentId;
   }
   if (parent != null) gaps.push({ path, reason: "incomplete Pi branch" });
@@ -129,9 +163,11 @@ function content(add, line, kind, blocks) {
   }
 }
 
-async function transcript(path, main, plan) {
+async function transcript(path, main, plan, child) {
   const size = statSync(path).size;
   if (!size) throw new Error("empty transcript");
+  const piAgents = [];
+  let piHeader;
   let active;
   let add;
   for await (const { record, line } of records(path, size)) {
@@ -141,13 +177,23 @@ async function transcript(path, main, plan) {
     }
     if (!add) {
       if (record.type === "session_meta") throw new Error("use --codex for the indexed Codex session");
+      if (child && (!isPiHeader(record) || record.id !== child.sessionId)) throw new Error("unverified Pi child");
+      if (isPiHeader(record)) {
+        piHeader = record;
+        active = await activeBranch(path, size, plan.gaps, child && piRuns(child));
+      }
       add = plan.source(path, main);
-      if (isPiHeader(record)) active = await activeBranch(path, size, plan.gaps);
     }
     if (active && !active.has(line)) continue;
-    if (active && record.type === "compaction") add(line, "compaction", record.summary);
+    if (active && record.type !== "message") {
+      if (record.type === "compaction") add(line, "compaction", record.summary);
+      const agent = piAgent(record);
+      if (agent) {
+        piAgents.push({ ...agent, ...active.get(line), running: record.data.status === "running" });
+      }
+      continue;
+    }
     const role = active ? record.message?.role : record.type;
-    if (active && record.type !== "message") continue;
     if (!["user", "assistant", "toolResult"].includes(role)) continue;
     const nested = active && role === "toolResult" && record.message.nestedCalls;
     if (Array.isArray(nested?.calls)) {
@@ -156,6 +202,26 @@ async function transcript(path, main, plan) {
     }
     content(add, line, record.isCompactSummary ? "compaction" : role, record.message?.content);
   }
+  if (!piAgents.length) return [];
+  const branch = piHeader.parentSession && new Map(Array.from(active.values(), (entry) => [entry.id, entry]));
+  return piSubagentTranscripts({ path, piHeader, piAgents, branch }, plan.gaps, child?.realAgentDir);
+}
+
+async function planTranscripts(args, plan) {
+  const seen = new Set();
+  async function visit(name, main, child) {
+    try {
+      const path = realpathSync(name);
+      if (seen.has(path)) return;
+      seen.add(path);
+      const children = await transcript(path, main, plan, child);
+      for (const next of children) await visit(next.path, false, next);
+    } catch (error) {
+      if (main) throw error;
+      plan.gaps.push({ path: name, reason: "unavailable child transcript" });
+    }
+  }
+  for (const [i, name] of args.entries()) await visit(name, i === 0);
 }
 
 async function main(args) {
@@ -166,20 +232,7 @@ async function main(args) {
   const plan = makePlan(directory);
   try {
     if (args[0] === "--codex") await codexHistory(plan);
-    else {
-      const seen = new Set();
-      for (const [i, name] of args.entries()) {
-        try {
-          const path = realpathSync(name);
-          if (seen.has(path)) continue;
-          seen.add(path);
-          await transcript(path, i === 0, plan);
-        } catch (error) {
-          if (!i) throw error;
-          plan.gaps.push({ path: name, reason: "unavailable child transcript" });
-        }
-      }
-    }
+    else await planTranscripts(args, plan);
     console.log(JSON.stringify(plan.finish()));
   } catch (error) {
     rmSync(directory, { recursive: true, force: true });

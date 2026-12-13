@@ -24,7 +24,7 @@ function file(name, rows) {
 
 function run(...args) {
   return spawnSync("node", [cli, ...args], {
-    cwd: home, encoding: "utf8", env: { ...process.env, TMPDIR: home, CODEX_HOME: home, CODEX_THREAD_ID: "main" },
+    cwd: home, encoding: "utf8", env: { ...process.env, TMPDIR: home, CODEX_HOME: home, CODEX_THREAD_ID: "main", PI_CODING_AGENT_DIR: home, PI_SESSION_FILE: args[0] },
   });
 }
 
@@ -85,6 +85,120 @@ test("Pi selects the active branch, including tool results before compaction", (
   expect(p.compactions).toBe(1);
   expect(p.rows.map((r) => r.line)).toEqual([2, 3, 4, 6, 7]);
   expect(p.rows[2].text).toContain("retry");
+});
+
+const agents = (owner) => join(home, "pstack", owner, "agents");
+const piMessage = (content, role = "user") => ({ type: "message", message: { role, content } });
+const piAgent = (owner, sessionId, status = "completed") => ({
+  type: "custom", customType: "pstack-agents", data: { status, agent: { sessionDir: agents(owner), sessionId } },
+});
+
+function piSession(id, entries, { owner, parentSession, timestamp } = {}) {
+  const dir = owner ? agents(owner) : join(home, "custom sessions");
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `2026-12-12T10-11-12-000Z_${id}.jsonl`);
+  writeFileSync(path, jsonl([
+    { type: "session", version: 3, cwd: home, id, parentSession, timestamp },
+    ...entries.map(([time, record], i) => ({
+      id: String(time), timestamp: new Date(time * 1000).toISOString(), parentId: i ? String(entries[i - 1][0]) : null, ...record,
+    })),
+  ]));
+  return path;
+}
+
+test("Pi plans the active fork's recorded runs, not later work in the same child file", () => {
+  const prefix = [[1, piMessage("opening")], [2, piAgent("original", "child", "running")], [4, piAgent("original", "child")]];
+  const parentSession = piSession("original", [...prefix, [5, piMessage("unrelated")]]);
+  const fork = piSession("fork", [
+    ...prefix, [6, { type: "compaction", summary: "summary" }], [7, piAgent("fork", "abandoned")],
+    [10, { ...piAgent("original", "child", "running"), parentId: "6" }], [12, piAgent("original", "child")], [13, piMessage("after")],
+  ], { parentSession, timestamp: new Date(5000).toISOString() });
+  const child = piSession("child", [
+    [3, piMessage("inherited")], [8, piMessage("other session")], [11, piMessage("fork resume")], [15, piMessage("late")],
+  ], { owner: "original" });
+  const p = plan(fork, child, child);
+  expect(p.rows.map((r) => [r.source, r.line, r.text])).toEqual([
+    [1, 2, "opening"], [1, 5, "summary"], [1, 9, "after"], [2, 2, "inherited"], [2, 4, "fork resume"],
+  ]);
+  expect(p.gaps).toBe(0);
+  expect(p.reviewers).toBe(0);
+});
+
+test("Pi bounds an unfinished inherited run at the fork and reports undated evidence", () => {
+  const prefix = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")], [3.5, piMessage("waiting")]];
+  const parentSession = piSession("source", [...prefix, [8, piAgent("source", "child")]]);
+  const fork = piSession("fork", [...prefix, [9, piMessage("local")]], { parentSession, timestamp: new Date(4000).toISOString() });
+  piSession("child", [
+    [3, piMessage("inherited")], [5, { ...piMessage("unknown"), timestamp: undefined }], [7, piMessage("past fork")],
+  ], { owner: "source" });
+  const p = plan(fork);
+  expect(p.rows.map((r) => r.text)).toEqual(["opening", "waiting", "local", "inherited"]);
+  expect(p.manifest.gaps).toMatchObject([{ line: 3 }]);
+});
+
+test("Pi cuts a running child at a tree switch or fork even if restoration records a later stop", () => {
+  const prefix = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")], [4, piMessage("waiting")]];
+  const source = piSession("source", [
+    ...prefix, [5, piAgent("source", "child")], [6, piAgent("source", "child", "running")], [8, piAgent("source", "child")],
+    [10, { ...piMessage("local"), parentId: "4" }],
+  ]);
+  const fork = (at) => piSession("fork" + at, [...prefix, [9, piAgent("source", "child", "stopped")], [10, piMessage("local")]], {
+    parentSession: source, timestamp: new Date(at).toISOString(),
+  });
+  piSession("child", [[3, piMessage("inherited")], [7, piMessage("other branch only")]], { owner: "source" });
+  for (const main of [source, fork(4500), fork(8500)]) {
+    const p = plan(main);
+    expect(p.rows.map((r) => r.text)).toEqual(["opening", "waiting", "local", "inherited"]);
+    expect(p.gaps).toBe(0);
+  }
+});
+
+test("Pi keeps the original branch point when a clone flattens a tree or recreates a label", () => {
+  const shared = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")], [4, piMessage("waiting")]];
+  const branch = [10, { ...piMessage("new branch"), parentId: "4" }];
+  const source = piSession("source", [
+    ...shared, [5, piAgent("source", "child")], [6, piAgent("source", "child", "running")], [8, piAgent("source", "child")],
+    branch, [11, { type: "label", targetId: "4", label: "bookmark" }],
+  ]);
+  piSession("child", [[3, piMessage("inherited")], [7, piMessage("unrelated", "toolResult")]], { owner: "source" });
+  const clone = (id, extra, parentSession = source) => piSession(id, [
+    ...shared, extra, [13, piAgent("source", "child", "stopped")], [14, piMessage("review")],
+  ], { parentSession, timestamp: new Date(12000).toISOString() });
+  const tree = clone("tree", branch);
+  const label = clone("labeled", [11.5, { type: "label", targetId: "4", label: "bookmark" }]);
+  for (const file of [tree, label, clone("again", branch, tree)]) {
+    const p = plan(file);
+    expect(p.rows.filter((r) => r.source === 2).map((r) => r.text)).toEqual(["inherited"]);
+    expect(p.gaps).toBe(0);
+  }
+});
+
+test("Pi recovers nested tool output once, even without the opening prompt in context", () => {
+  const main = piSession("main", [[1, piMessage("before")], [8, piAgent("main", "child")], [9, { type: "compaction", summary: "summary" }]]);
+  piSession("child", [
+    [2, piMessage("child")], [3, piAgent("child", "grand", "running")], [5, piAgent("child", "grand")],
+    [6, piAgent("child", "abandoned")], [7, { ...piMessage("kept"), parentId: "5" }],
+  ], { owner: "main" });
+  piSession("grand", [[4, piMessage("result", "toolResult")]], { owner: "child" });
+  piSession("abandoned", [[6, piMessage("unrelated")]], { owner: "child" });
+  const p = plan(main);
+  expect(p.rows.map((r) => r.text)).toEqual(["before", "summary", "child", "kept", "result"]);
+  expect(p.gaps).toBe(0);
+  expect(p.reviewers).toBe(0);
+});
+
+test("Pi reports each unavailable or unverifiable child once without reading unrelated sessions", () => {
+  const main = piSession("main", [
+    [1, piMessage("opening")], [2, piAgent("main", "missing", "running")], [3, piAgent("main", "missing")],
+    [4, piAgent("unrelated", "outside")], [5, piAgent("main", "renamed")],
+  ]);
+  piSession("outside", [[2, piMessage("PRIVATE")]], { owner: "unrelated" });
+  const wrong = piSession("renamed", [[2, piMessage("PRIVATE")]], { owner: "main" });
+  writeFileSync(wrong, read(wrong).replace('"id":"renamed"', '"id":"wrong"'));
+  const p = plan(main);
+  expect(p.rows.map((r) => r.text)).toEqual(["opening"]);
+  expect(p.gaps).toBe(3);
+  expect(JSON.stringify(p.manifest.gaps)).not.toContain("PRIVATE");
 });
 
 const row = (type, payload) => ({ type, payload });
