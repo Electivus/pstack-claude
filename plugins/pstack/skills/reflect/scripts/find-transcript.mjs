@@ -285,18 +285,35 @@ function trustedPiAgentDir({ path, piHeader }) {
 
 // A fork keeps inherited agent records in place. Only its parentSession chain
 // can establish which earlier sessions owned them; imported custom entries cannot.
-async function piParentHeader(file, sessionDir, agentDir) {
+async function piParentHeader(file, sessionDir, agentDir, branch, forks) {
   if (typeof file !== "string" || !isAbsolute(file) || !file.endsWith(".jsonl")) return null;
   try {
     const dir = realpathSync(dirname(file));
     if (dir !== realpathSync(sessionDir) && dirname(dir) !== join(agentDir, "sessions")) return null;
     const parent = join(dir, basename(file));
-    if (!lstatSync(parent).isFile()) return null;
-    const stream = createReadStream(parent, { encoding: "utf8" });
+    const stat = lstatSync(parent);
+    if (!stat.isFile() || !stat.size) return null;
+    const stream = createReadStream(parent, { encoding: "utf8", end: stat.size - 1 });
     try {
-      const { value } = await jsonlLines(stream).next();
+      const lines = jsonlLines(stream);
+      const { value } = await lines.next();
       const header = JSON.parse(value);
-      return isPiHeader(header) ? header : null;
+      if (!isPiHeader(header)) return null;
+      if (branch) {
+        // Pi copies only the selected path and recreates labels. The source
+        // order of the retained IDs still shows where /tree skipped entries.
+        let last;
+        for await (const line of lines) {
+          if (!line.trim()) continue;
+          const { id, type } = JSON.parse(line);
+          if (type === "label") continue;
+          const kept = branch.get(id);
+          if (last && !kept) forks.push(last);
+          last = kept;
+        }
+        if (last) forks.push(last);
+      }
+      return header;
     } finally {
       stream.destroy();
     }
@@ -323,12 +340,7 @@ export async function piSubagentTranscripts(match, gaps = [], realAgentDir = tru
     owners.add(header.id);
     needed.delete(header.id);
     if (!needed.size) break;
-    if (header.parentSession && match.piTimes) {
-      // Pi dates the fork when it creates the file, not when the copied branch ended.
-      const created = Date.parse(header.timestamp);
-      forks.push(match.piTimes.find((time) => time < created) ?? created);
-    }
-    header = await piParentHeader(header.parentSession, dirname(match.path), realAgentDir);
+    header = await piParentHeader(header.parentSession, dirname(match.path), realAgentDir, match.branch, forks);
   }
   const files = new Map();
   for (const [dir, ids] of directories) {

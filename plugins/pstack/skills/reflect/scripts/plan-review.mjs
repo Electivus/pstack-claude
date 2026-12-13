@@ -98,10 +98,9 @@ async function* records(path, size) {
 // A fork can resume the same child file as its source. Only the runs
 // recorded on this branch belong to it, not intervening or later resumes.
 function piRuns({ events, forks }) {
-  if (forks.some(Number.isNaN)) throw new Error("undated Pi fork");
   const runs = [];
   let run;
-  for (const { running, time, until } of events) {
+  for (const { running, time, until, line } of events) {
     if (!Number.isFinite(time)) throw new Error("undated Pi child run");
     if (!running) {
       if (run) run.end = Math.min(run.end, time);
@@ -112,7 +111,7 @@ function piRuns({ events, forks }) {
     if (run && time <= run.end) continue;
     let end = until;
     for (const fork of forks) {
-      if (fork >= time) end = Math.min(end, fork);
+      if (fork.line >= line) end = Math.min(end, fork.time);
     }
     if (Number.isNaN(end)) throw new Error("undated Pi branch point");
     run = { start: time, end };
@@ -134,7 +133,7 @@ async function activeBranch(path, size, gaps, runs) {
     const time = Date.parse(record.timestamp);
     if (runs && !Number.isFinite(time)) gaps.push({ path, line, reason: "undated Pi child entry" });
     const until = runs ? runs.find(({ start, end }) => time >= start && time <= end)?.end : Infinity;
-    entries.set(record.id, { parentId: record.parentId, line, until, time, branched: previous !== record.parentId });
+    entries.set(record.id, { id: record.id, parentId: record.parentId, line, until, time, branched: previous !== record.parentId });
     previous = record.id;
     if (until !== undefined) leaf = record.id;
   }
@@ -144,7 +143,7 @@ async function activeBranch(path, size, gaps, runs) {
   let cutoff = Infinity;
   for (const entry of piBranchEntries(entries, leaf)) {
     if (branched) cutoff = Math.min(cutoff, entry.time);
-    if (entry.until !== undefined) active.set(entry.line, { time: entry.time, until: Math.min(entry.until, cutoff) });
+    if (entry.until !== undefined) active.set(entry.line, { id: entry.id, line: entry.line, time: entry.time, until: Math.min(entry.until, cutoff) });
     branched = entry.branched;
     parent = entry.parentId;
   }
@@ -190,7 +189,7 @@ async function transcript(path, main, plan, child) {
       if (record.type === "compaction") add(line, "compaction", record.summary);
       const agent = piAgent(record);
       if (agent) {
-        piAgents.push({ ...agent, ...active.get(line), line, running: record.data.status === "running" });
+        piAgents.push({ ...agent, ...active.get(line), running: record.data.status === "running" });
       }
       continue;
     }
@@ -204,8 +203,8 @@ async function transcript(path, main, plan, child) {
     content(add, line, record.isCompactSummary ? "compaction" : role, record.message?.content);
   }
   if (!piAgents.length) return [];
-  const piTimes = piHeader.parentSession && Array.from(active.values(), (entry) => entry.time);
-  return piSubagentTranscripts({ path, piHeader, piAgents, piTimes }, plan.gaps, child?.realAgentDir);
+  const branch = piHeader.parentSession && new Map(Array.from(active.values(), (entry) => [entry.id, entry]));
+  return piSubagentTranscripts({ path, piHeader, piAgents, branch }, plan.gaps, child?.realAgentDir);
 }
 
 async function planTranscripts(args, plan) {
