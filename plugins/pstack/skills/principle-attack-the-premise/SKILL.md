@@ -1,7 +1,7 @@
 ---
 name: principle-attack-the-premise
 description: "Apply when two or more fixes that share one premise have failed the same gate, or when a second wait or retry for an external state change (policy, token, cache, propagation) has ended without the change. Write the premise down and test it directly before you write another fix or wait again."
-user-invocable: false
+disable-model-invocation: true
 ---
 
 # Attack the Premise

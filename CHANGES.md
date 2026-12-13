@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.209 - List the routing skills without loading every description
+
+Claude Code and Pi now list 14 pstack skills to the model instead of 69. The routing hook can still invoke `poteto-mode` and its six direct entries. The other 55 skills keep Cursor's `disable-model-invocation: true` so their descriptions stay out of the prompt. You can still type any skill's slash command, including `/skill:reflect` on Pi. When a workflow needs one of these skills, it reads the file by path. Pi's compact setting still adds the path to the principles.
+
 ## 0.9.208 - Pi subagents can inherit automatic Copilot effort
 
 With `/copilot-effort auto` active in Pi, a subagent can now ask Copilot Decisions how much reasoning its own task needs. Previously every child received a fixed `--thinking` level, even when the parent used automatic effort. Set `default effort: session` and leave the role and agent file without a fixed level. At launch and on resume, pstack passes `--copilot-auto-effort` only when [pi-github-copilot-compat](https://github.com/Electivus/pi-github-copilot-compat#automatic-reasoning-effort) confirms the parent opted in and the child's model is eligible. The extra classification may use credits. Older extensions keep the recorded level. An explicit effort still wins.
