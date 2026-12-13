@@ -427,15 +427,17 @@ suite("pstack on live pi", () => {
     6 * MINUTE,
   );
 
-  test(
-    "tools: the model calls list_agents at its first turn without tool_search, by default and under codemode only",
-    async () => {
-      const PSTACK_TOOLS = ["agent", "send_message", "list_agents", "stop_agent", "ask_user_question", "schedule_wakeup"];
-      const prompt = "Call the list_agents tool directly as your first action. Then reply with exactly one word: done.";
-      const codemodeDir = join(root, "codemode-only");
-      mkdirSync(join(codemodeDir, ".pi"), { recursive: true });
-      writeFileSync(join(codemodeDir, ".pi", "settings.json"), JSON.stringify({ defaultTools: ["+codemode"], codemode: { mode: "only" } }));
-      for (const [cwd, extra] of [[work, []], [codemodeDir, ["--approve"]]]) {
+  for (const codemodeOnly of [false, true]) {
+    test(
+      `tools: the model calls list_agents at its first turn without tool_search (${codemodeOnly ? "codemode only" : "default"})`,
+      () => {
+        const prompt = "Call the list_agents tool directly as your first action. Then reply with exactly one word: done.";
+        const cwd = codemodeOnly ? join(root, "codemode-only") : work;
+        if (codemodeOnly) {
+          mkdirSync(join(cwd, ".pi"), { recursive: true });
+          writeFileSync(join(cwd, ".pi", "settings.json"), JSON.stringify({ defaultTools: ["+codemode"], codemode: { mode: "only" } }));
+        }
+        const extra = codemodeOnly ? ["--approve"] : [];
         const run = spawnSync("pi", ["--mode", "json", "-p", "--model", PARENT_MODEL, "--thinking", "low", ...extra, prompt], {
           cwd,
           env,
@@ -449,15 +451,18 @@ suite("pstack on live pi", () => {
         const entries = readEntries(parentSessionFile(events.find((e) => e.type === "session").id));
         const system = entries.find((e) => e.type === "message" && e.message.role === "system").message;
         const declared = system.toolsAdded.map((t) => t.name);
-        expect({ cwd, declared: PSTACK_TOOLS.filter((t) => declared.includes(t)) }).toEqual({ cwd, declared: PSTACK_TOOLS });
+        expect(declared).toEqual(expect.arrayContaining(["agent", "send_message", "list_agents", "stop_agent", "schedule_wakeup"]));
+        expect(declared).not.toContain("ask_user_question");
+        if (codemodeOnly) expect(declared).toContain("codemode");
         const calls = entries
           .filter((e) => e.type === "message" && e.message.role === "assistant")
           .flatMap((e) => e.message.content.filter((c) => c.type === "toolCall").map((c) => c.name));
-        expect({ cwd, first: calls[0], searched: calls.includes("tool_search") }).toEqual({ cwd, first: "list_agents", searched: false });
-      }
-    },
-    5 * MINUTE,
-  );
+        expect(calls[0]).toBe("list_agents");
+        expect(calls).not.toContain("tool_search");
+      },
+      5 * MINUTE,
+    );
+  }
 
   test(
     "print mode: a pi --mode json -p parent ends only after its background agent's notice turn",
