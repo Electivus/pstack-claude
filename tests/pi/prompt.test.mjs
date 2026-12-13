@@ -113,7 +113,7 @@ describe("before_agent_start", () => {
     expect(alone.systemPromptOptions.sections["pstack-principles"]).toBeUndefined();
   });
 
-  test("without pi skills: compact, the listing keeps every skill and no principles note is added", async () => {
+  test("without pi skills: compact, the extension leaves filtering to Pi and adds no principles note", async () => {
     const { pi, ctx } = setup({ sheet: "swarm workers: opus\n" });
     const skills = [{ name: "principle-sequence-verifiable-units" }, { name: "tdd" }];
     const event = { prompt: "hi", systemPrompt: "", systemPromptOptions: { sections: {}, skills } };

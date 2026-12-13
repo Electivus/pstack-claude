@@ -23,11 +23,8 @@ function piToolsNote(pluginRoot: string): string {
 const PARALLEL_CALLS =
   "If you intend to call multiple tools and there are no dependencies between the calls, make all of the independent calls in the same response, otherwise you MUST wait for previous calls to finish first to determine the dependent values.";
 
-// With pi skills: compact, pstack's principle-* skills leave the skill listing,
-// which then costs about a third of what it did; poteto-mode reads each leaf by
-// path, so the prompt says where the leaves are. A skill leaves only when its file
-// is pstack's own copy, so a user's own principle-* skill stays listed, one that
-// replaces a pstack principle of the same name included.
+// Pi already omits flagged principles from the prompt. Compact mode also
+// points to their files, but only for pstack's own copies, not replacements.
 function principlesNote(pluginRoot: string): string {
   return `pstack's principle-* skills are left out of the skill listing. Read one at ${join(pluginRoot, "skills", "<name>", "SKILL.md")}, where <name> is the skill's name, such as principle-sequence-verifiable-units.`;
 }
