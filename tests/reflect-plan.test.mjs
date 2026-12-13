@@ -112,7 +112,7 @@ test("Pi plans the active fork's recorded runs, not later work in the same child
   const fork = piSession("fork", [
     ...prefix, [6, { type: "compaction", summary: "summary" }], [7, piAgent("fork", "abandoned")],
     [10, { ...piAgent("original", "child", "running"), parentId: "6" }], [12, piAgent("original", "child")], [13, piMessage("after")],
-  ], { parentSession });
+  ], { parentSession, timestamp: new Date(5000).toISOString() });
   const child = piSession("child", [
     [3, piMessage("inherited")], [8, piMessage("other session")], [11, piMessage("fork resume")], [15, piMessage("late")],
   ], { owner: "original" });
@@ -125,15 +125,32 @@ test("Pi plans the active fork's recorded runs, not later work in the same child
 });
 
 test("Pi bounds an unfinished inherited run at the fork and reports undated evidence", () => {
-  const prefix = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")]];
+  const prefix = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")], [3.5, piMessage("waiting")]];
   const parentSession = piSession("source", [...prefix, [8, piAgent("source", "child")]]);
   const fork = piSession("fork", [...prefix, [9, piMessage("local")]], { parentSession, timestamp: new Date(4000).toISOString() });
   piSession("child", [
     [3, piMessage("inherited")], [5, { ...piMessage("unknown"), timestamp: undefined }], [7, piMessage("past fork")],
   ], { owner: "source" });
   const p = plan(fork);
-  expect(p.rows.map((r) => r.text)).toEqual(["opening", "local", "inherited"]);
+  expect(p.rows.map((r) => r.text)).toEqual(["opening", "waiting", "local", "inherited"]);
   expect(p.manifest.gaps).toMatchObject([{ line: 3 }]);
+});
+
+test("Pi cuts a running child at a tree switch or fork even if restoration records a later stop", () => {
+  const prefix = [[1, piMessage("opening")], [2, piAgent("source", "child", "running")], [4, piMessage("waiting")]];
+  const source = piSession("source", [
+    ...prefix, [5, piAgent("source", "child")], [6, piAgent("source", "child", "running")], [8, piAgent("source", "child")],
+    [10, { ...piMessage("local"), parentId: "4" }],
+  ]);
+  const fork = (at) => piSession("fork" + at, [...prefix, [9, piAgent("source", "child", "stopped")], [10, piMessage("local")]], {
+    parentSession: source, timestamp: new Date(at).toISOString(),
+  });
+  piSession("child", [[3, piMessage("inherited")], [7, piMessage("other branch only")]], { owner: "source" });
+  for (const main of [source, fork(4500), fork(8500)]) {
+    const p = plan(main);
+    expect(p.rows.map((r) => r.text)).toEqual(["opening", "waiting", "local", "inherited"]);
+    expect(p.gaps).toBe(0);
+  }
 });
 
 test("Pi recovers nested tool output once, even without the opening prompt in context", () => {
