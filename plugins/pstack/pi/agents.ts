@@ -432,6 +432,7 @@ export class AgentRunner {
     const rex = host === "rex" ? rexSession() : undefined;
     if (rex) {
       const child = new RexChild(command, interactiveArgs, {
+        runId: randomUUID(),
         session: rex,
         title: `${identity.description} (${identity.id})`,
         cwd: identity.cwd,
@@ -475,6 +476,7 @@ export class AgentRunner {
     const workspace = identity.hostWorktree?.id;
     if (orca) {
       const child = new OrcaChild(command, interactiveArgs, {
+        runId: randomUUID(),
         session: workspace ? { ...orca, worktree: { id: workspace } } : orca,
         create: identity.hostWorktree && !workspace ? { name: `agent-${identity.id}`, onWorktree } : undefined,
         title: `${identity.description} (${identity.id})`,
