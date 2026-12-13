@@ -184,6 +184,13 @@ export function sections(entries) {
   return current;
 }
 
+export function checkSkillProbe(entries, skill) {
+  const principle = /\*\*Meta\*\*\n\n- \*\*([^*]+?)\.\*\*/.exec(skill)[1];
+  const turns = entries.filter((e) => e.type === "message" && e.message.role === "assistant").map((e) => e.message);
+  expect(turns.flatMap((m) => m.content.filter((p) => p.type === "toolCall"))).toEqual([]);
+  expect(textOf(turns.at(-1))).toContain(principle);
+}
+
 export const assistantModels = (entries) =>
   new Set(entries.filter((e) => e.type === "message" && e.message.role === "assistant").map((e) => `${e.message.provider}/${e.message.model}`));
 

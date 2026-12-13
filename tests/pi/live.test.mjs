@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 import { openingPrompt } from "../../plugins/pstack/skills/reflect/scripts/find-transcript.mjs";
 import { agentBody, alive as pidAlive, gitRepo, pluginRoot, readEntries, sleep } from "./harness.mjs";
-import { agentByDescription, agentModels, assistantModels, childEntries, descendants, findSessionFile, jsonLines, liveModels, MINUTE, PiRpc, processTable, sections, textOf } from "./live-harness.mjs";
+import { agentByDescription, agentModels, assistantModels, checkSkillProbe, childEntries, descendants, findSessionFile, jsonLines, liveModels, MINUTE, PiRpc, processTable, sections, textOf } from "./live-harness.mjs";
 
 const LIVE = process.env.PSTACK_PI_LIVE === "1";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -273,16 +273,13 @@ suite("pstack on live pi", () => {
   test(
     "skill in prompt: a pstack:poteto-agent child answers from poteto-mode's SKILL.md without a tool call",
     async () => {
-      const principle = /\*\*Meta\*\*\n\n- \*\*([^*]+?)\.\*\*/.exec(agentBody("skills/poteto-mode/SKILL.md"))[1];
       await withParent(async (parent) => {
         await parent.run(
           'Make one agent tool call in the foreground with subagent_type "pstack:poteto-agent", description "skilled", prompt "Without calling any tool, reply with only the name of the one principle that the poteto-mode skill lists under its Meta heading. If you were not given that skill, reply with exactly one word: UNKNOWN". Then reply with exactly one word: ok.',
         );
         const record = agentByDescription(await parent.sessionFile(), "skilled").at(-1);
         expect(record.status).toBe("completed");
-        const turns = childEntries(record).filter((e) => e.type === "message" && e.message.role === "assistant").map((e) => e.message);
-        expect(turns.flatMap((m) => m.content.filter((p) => p.type === "toolCall"))).toEqual([]);
-        expect(textOf(turns.at(-1))).toContain(principle);
+        checkSkillProbe(childEntries(record), agentBody("skills/poteto-mode/SKILL.md"));
       });
     },
     5 * MINUTE,

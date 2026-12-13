@@ -1,11 +1,10 @@
-// The live suite's model prediction, against a stand-in for Pi's catalog commands.
 import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { fixtureModels } from "./harness.mjs";
-import { agentModels } from "./live-harness.mjs";
+import { agentModels, checkSkillProbe } from "./live-harness.mjs";
 
 // Pi 1.5.1's catalog as the live suite meets it: --list-models prints the
 // built-in models plus pi.dev's stored in the agent dir, and those are stored only
@@ -70,4 +69,31 @@ test("a failed catalog refresh fails the prediction rather than predicting from 
   const { root, agentDir, env } = catalogWorld();
   writeFileSync(join(agentDir, "offline"), "");
   expect(() => agentModels(root, "", PARENT, env, ALIASES)).toThrow(/pi update --models failed: pi\.dev unreachable/);
+});
+
+const skill = "# Poteto mode\n\n**Meta**\n\n- **Example principle.** Details.\n\n## Next section";
+const system = (addendum) => ({ type: "message", message: { role: "system", sections: { addendum } } });
+const reply = (text) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } });
+
+test("the probe accepts a tool-free answer with the full skill in the initial prompt", () => {
+  checkSkillProbe([system("Intro\n" + skill), reply("Example principle")], skill);
+});
+
+test("a correct answer cannot hide a missing, late, or truncated skill", () => {
+  const answer = reply("Example principle");
+  for (const entries of [[answer], [answer, system(skill)], [system(skill.split("## Next")[0]), answer]]) {
+    expect(() => checkSkillProbe(entries, skill)).toThrow(/missing or incomplete/);
+  }
+});
+
+test("UNKNOWN with the full skill is an answer failure, not evidence of a missing skill", () => {
+  const answer = reply("UNKNOWN");
+  expect(() => checkSkillProbe([system(skill.split("**Meta**")[0]), answer], skill)).toThrow(/missing or incomplete/);
+  expect(() => checkSkillProbe([system(skill), answer], skill)).toThrow(/received.*Meta.*UNKNOWN/);
+  expect(() => checkSkillProbe([system(skill), reply("Something else")], skill)).toThrow(/received.*Meta/);
+});
+
+test("a tool call before the right answer still fails the probe", () => {
+  const call = { type: "message", message: { role: "assistant", content: [{ type: "toolCall", name: "read" }] } };
+  expect(() => checkSkillProbe([system(skill), call, reply("Example principle")], skill)).toThrow(/tool call/);
 });
