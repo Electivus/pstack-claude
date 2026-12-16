@@ -41,6 +41,7 @@ export default {
   id: "pstack",
   async setup(ctx) {
     const skills = readSkills();
+    const bundled = new Map(skills.map(({ id, path }) => [id, path]));
     const mandate = readFileSync(join(root, "hooks", "session-start-opencode.md"), "utf8");
     await ctx.skill.transform((editor) => {
       for (const skill of skills) {
@@ -51,9 +52,14 @@ export default {
     await ctx.session.hook("context", async (event) => {
       const session = await ctx.session.get({ sessionID: event.sessionID });
       if (session.parentID || !hookEnabled()) return;
-      const installed = new Map((await ctx.skill.list()).data.map((skill) => [skill.id, skill.path]));
-      if (skills.some((skill) => installed.get(skill.id) !== skill.path)) return;
-      event.system.push({ type: "text", text: mandate });
+      const installed = new Map((await ctx.skill.list()).data.map(({ id, path }) => [id, path]));
+      const owns = (id) => bundled.has(id) && bundled.get(id) === installed.get(id);
+      if (!owns("pstack-poteto-mode")) return;
+      const text = mandate.replace(/^(When the intent is already specific[^`\r\n]*)(.*)$/m, (_, lead, list) => {
+        const entries = [...list.matchAll(/`(pstack-[a-z0-9-]+)`/g)].filter(([, id]) => owns(id));
+        return entries.length ? lead + entries.map(([entry]) => entry).join(", ") + "." : "";
+      });
+      event.system.push({ type: "text", text });
     });
     // Last, so a failure here cannot cost the routing hook. The agent editor has
     // no add: update creates an agent it does not have yet, as a primary agent

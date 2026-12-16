@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { isSessionHookOff, readSheetText } from "../lib/model-sheet.mjs";
+import { modelRefusal } from "./model-guard.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mandate = readFileSync(join(root, "hooks", "session-start-context.md"), "utf8");
@@ -18,7 +19,36 @@ function routingOff() {
   return isSessionHookOff(readSheetText(join(homedir(), ".omp", "pstack-models.md")));
 }
 
+async function taskModelSettings(ctx) {
+  if (!ctx?.model) return;
+  try {
+    const [{ findScopedSettings }, { perCallModelEnabled, cfgTaskAgentModelOverrides }, approval] = await Promise.all([
+      import("@oh-my-pi/pi-coding-agent/config/settings"),
+      import("@oh-my-pi/pi-coding-agent/task/settings"),
+      import("@oh-my-pi/pi-coding-agent/task/model-approval"),
+    ]);
+    const settings = findScopedSettings();
+    if (!settings || !perCallModelEnabled(settings, "task")) return;
+
+    // Task items have no pstack role. An omitted model can mean an unlisted role
+    // that must inherit when OMP cannot accept the parent as an explicit selector.
+    const parentModelPattern = approval.parentModelGrantPattern(ctx.model);
+    if (!parentModelPattern) return;
+    approval.assertPerCallModelApproved(ctx.model, { settings, agentName: "poteto-agent", parentModelPattern }, ctx.modelRegistry);
+    return { perCallModel: true, agentModelOverrides: cfgTaskAgentModelOverrides.get(settings) };
+  } catch {
+    return undefined;
+  }
+}
+
 export default function pstack(omp) {
+  omp.on("tool_call", async (event, ctx) => {
+    if (event.toolName !== "task") return undefined;
+    const sheet = readSheetText(join(homedir(), ".omp", "pstack-models.md"));
+    if (!sheet) return;
+    const reason = modelRefusal(event.input, sheet, await taskModelSettings(ctx));
+    return reason ? { block: true, reason } : undefined;
+  });
   omp.on("before_agent_start", (event, ctx) => {
     if (event.systemPrompt.some((section) => section.includes(marker))) return;
     return { systemPrompt: [...event.systemPrompt, instructions(ctx.agent.kind === "main" && !routingOff())] };

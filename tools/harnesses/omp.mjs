@@ -23,7 +23,14 @@ export function ompModelNamesSection() {
     "List available chat models with `omp models --kind chat` and inspect the active OMP configuration with " +
     "`omp config`. Ask which available models the user wants for routine, worker and demanding roles. Configure " +
     "OMP's own `modelRoles` and `task.agentModelOverrides` through its configuration interface, preserving unrelated " +
-    "settings. Use only models listed by the active installation; do not copy Claude model aliases into OMP. " +
+    "settings. Omit `model` unless both the operator and the active session enable `task.perCallModel`. " +
+    "Omit it for an exact match on the item's agent name in `task.agentModelOverrides`. Otherwise use each " +
+    "role or panel member's sheet entry. Omit `model` for `auto` or `inherit-parent`, even in a mixed panel. " +
+    "For a concrete entry, pass one approved selector as `model`. Convert `provider/model-id @high` to " +
+    "`provider/model-id:high` for a supported effort. Preserve any upstream pin. For an unlisted role, " +
+    "pass the parent model only if approved. If operator and project restrictions leave no approved selector, " +
+    "omit `model` to inherit. Each nonempty allowlist narrows existing grants. An empty list adds no restriction. " +
+    "Use only models listed by the active installation; do not copy Claude model aliases into OMP. " +
     "If the available agent roster cannot select distinct models for a requested panel, report that limitation."
   );
 }

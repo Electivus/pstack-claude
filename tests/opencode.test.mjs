@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import plugin from "../plugins/pstack/opencode/index.js";
 import { fileURLToPath } from "node:url";
-import { loadModels, noteSkills } from "../tools/generate.mjs";
+import { loadModels, MODEL_ENTRY_SKILLS, noteSkills } from "../tools/generate.mjs";
 import { openCodeModelNamesSection, roleSkills, RUNTIMES, validateOpenCodePackage } from "../tools/runtimes.mjs";
 import { sheetCasesFor, writeSheet } from "./session-hook-sheets.mjs";
 
@@ -81,7 +81,7 @@ test("registers every skill directory's whole SKILL.md body, and each noted skil
   }
 });
 
-test("routes only while every registered pstack skill belongs to the plugin", async () => {
+test("routes root sessions when the router belongs to the plugin", async () => {
   const oldConfig = process.env.XDG_CONFIG_HOME;
   const dir = mkdtempSync(join(tmpdir(), "pstack-opencode-"));
   process.env.XDG_CONFIG_HOME = dir;
@@ -98,19 +98,35 @@ test("routes only while every registered pstack skill belongs to the plugin", as
     const child = { sessionID: "child", system: [] };
     await context(child);
     expect(child.system).toEqual([]);
-    for (const id of ["pstack-poteto-mode", "pstack-how"]) {
-      const original = skills.get(id);
-      skills.set(id, { id, path: "/user/skill/SKILL.md", content: "user skill" });
-      const collision = { sessionID: "root", system: [] };
-      await context(collision);
-      expect(collision.system).toEqual([]);
-      expect(skills.get(id).content).toBe("user skill");
-      expect(skills.get(id).path).toBe("/user/skill/SKILL.md");
-      skills.set(id, original);
-      const restored = { sessionID: "root", system: [] };
-      await context(restored);
-      expect(restored.system[0].text).toContain("pstack-poteto-mode");
+    const arena = skills.get("pstack-arena");
+    expect(skills.delete("pstack-arena")).toBe(true);
+    const denied = { sessionID: "root", system: [] };
+    await context(denied);
+    expect(denied.system[0].text).not.toContain("`pstack-arena`");
+    expect(denied.system[0].text).toContain("`pstack-why`, `pstack-interrogate`.");
+    skills.set(arena.id, arena);
+
+    const how = skills.get("pstack-how");
+    skills.set("pstack-how", { id: "pstack-how", path: "/user/skill/SKILL.md", content: "user skill" });
+    const shadowed = { sessionID: "root", system: [] };
+    await context(shadowed);
+    expect(shadowed.system[0].text).not.toContain("`pstack-how`");
+    expect(shadowed.system[0].text).toContain("`pstack-architect`, `pstack-why`, `pstack-arena`");
+    skills.set(how.id, how);
+
+    expect(skills.delete("pstack-deslop")).toBe(true);
+    const restored = { sessionID: "root", system: [] };
+    await context(restored);
+    expect(restored.system).toEqual(root.system);
+
+    for (const name of MODEL_ENTRY_SKILLS) {
+      if (name !== "poteto-mode") skills.delete(`pstack-${name}`);
     }
+    const noEntries = { sessionID: "root", system: [] };
+    await context(noEntries);
+    expect(noEntries.system[0].text).toContain("`pstack-poteto-mode`");
+    expect(noEntries.system[0].text).not.toContain("When the intent is already specific");
+
     mkdirSync(join(dir, "opencode"));
     writeFileSync(join(dir, "opencode", "pstack-models.md"), "session hook: off\r\n");
     const disabled = { sessionID: "root", system: [] };
@@ -125,7 +141,15 @@ test("routes only while every registered pstack skill belongs to the plugin", as
   }
 });
 
-test("preserves a preexisting conflicting skill and suppresses routing", async () => {
+test("does not route when the router is missing", async () => {
+  const { skills, context } = await setup();
+  expect(skills.delete("pstack-poteto-mode")).toBe(true);
+  const root = { sessionID: "root", system: [] };
+  await context(root);
+  expect(root.system).toEqual([]);
+});
+
+test("preserves a preexisting router from another installation and suppresses routing", async () => {
   const { skills, context } = await setup(new Map([["pstack-poteto-mode", { id: "pstack-poteto-mode", path: "/user/SKILL.md", content: "user skill" }]]));
   const root = { sessionID: "root", system: [] };
   await context(root);
