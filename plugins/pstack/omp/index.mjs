@@ -19,29 +19,34 @@ function routingOff() {
   return isSessionHookOff(readSheetText(join(homedir(), ".omp", "pstack-models.md")));
 }
 
-// omp's settings registry, documented for extensions; the import fails outside omp.
-const registry = import("@oh-my-pi/pi-coding-agent/config/registry").catch(() => undefined);
-
-// Mirrors omp's own check: a per-call model needs task.perCallModel "on" in the operator layers
-// and in the merged settings. Undefined when this omp cannot say.
-async function taskModelSettings(settings) {
+async function taskModelSettings(ctx) {
+  if (!ctx?.model) return;
   try {
-    const { lookup } = await registry;
-    const perCallModel = lookup("task.perCallModel");
-    return {
-      perCallModel: [settings.grantAuthority(), settings].every((layers) => perCallModel.get(layers) === "on"),
-      agentModelOverrides: lookup("task.agentModelOverrides").get(settings),
-    };
+    const [{ findScopedSettings }, { perCallModelEnabled, cfgTaskAgentModelOverrides }, approval] = await Promise.all([
+      import("@oh-my-pi/pi-coding-agent/config/settings"),
+      import("@oh-my-pi/pi-coding-agent/task/settings"),
+      import("@oh-my-pi/pi-coding-agent/task/model-approval"),
+    ]);
+    const settings = findScopedSettings();
+    if (!settings || !perCallModelEnabled(settings, "task")) return;
+
+    // Task items have no pstack role. An omitted model can mean an unlisted role
+    // that must inherit when OMP cannot accept the parent as an explicit selector.
+    const parentModelPattern = approval.parentModelGrantPattern(ctx.model);
+    if (!parentModelPattern) return;
+    approval.assertPerCallModelApproved(ctx.model, { settings, agentName: "poteto-agent", parentModelPattern }, ctx.modelRegistry);
+    return { perCallModel: true, agentModelOverrides: cfgTaskAgentModelOverrides.get(settings) };
   } catch {
     return undefined;
   }
 }
 
 export default function pstack(omp) {
-  omp.on("tool_call", async (event) => {
+  omp.on("tool_call", async (event, ctx) => {
     if (event.toolName !== "task") return undefined;
     const sheet = readSheetText(join(homedir(), ".omp", "pstack-models.md"));
-    const reason = modelRefusal(event.input, sheet, await taskModelSettings(omp.pi?.settings));
+    if (!sheet) return;
+    const reason = modelRefusal(event.input, sheet, await taskModelSettings(ctx));
     return reason ? { block: true, reason } : undefined;
   });
   omp.on("before_agent_start", (event, ctx) => {

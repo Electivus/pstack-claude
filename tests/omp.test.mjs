@@ -99,7 +99,6 @@ describe("OMP poteto-agent model guard", () => {
 describe("OMP extension model guard", () => {
   const preload = `Bun.plugin({ setup(build) {
     const provide = (path, exports) => build.module("@oh-my-pi/pi-coding-agent/" + path, () => ({ loader: "object", exports }));
-    provide("config/registry", { lookup: id => ({ get: layers => layers[id] }) });
     provide("config/settings", { findScopedSettings: () => globalThis.active });
     provide("task/settings", {
       perCallModelEnabled: (s, kind) => kind === "task" && s.enabled,
@@ -114,7 +113,6 @@ describe("OMP extension model guard", () => {
     });
   } });`;
   const script = `import pstack from ${JSON.stringify(new URL("../plugins/pstack/omp/index.mjs", import.meta.url).href)};
-    const singleton = mode => ({ "task.perCallModel": mode, "task.agentModelOverrides": {}, grantAuthority() { return this; } });
     const allowed = { enabled: true, overrides: {}, approved: true };
     const model = { route: "provider/parent@pinned" };
     const context = { model, modelRegistry: { parent: model } };
@@ -129,7 +127,7 @@ describe("OMP extension model guard", () => {
     const out = {};
     for (const mode of ["on", "off"]) {
       const handlers = new Map();
-      pstack({ on: (event, fn) => handlers.set(event, fn), pi: { settings: singleton(mode) } });
+      pstack({ on: (event, fn) => handlers.set(event, fn), pi: { settings: { ...allowed, enabled: mode === "on" } } });
       const guard = handlers.get("tool_call");
       const call = async (ctx, toolName = "task") => (await guard({ toolName, input }, ctx)) ?? null;
       const results = out[mode] = {};
@@ -144,14 +142,14 @@ describe("OMP extension model guard", () => {
     }
     console.log(JSON.stringify(out));`;
 
-  function runGuard(withRegistry) {
+  function runGuard(withOmp) {
     const home = mkdtempSync(join(tmpdir(), "pstack-omp-model-"));
     try {
       mkdirSync(join(home, ".omp"));
       writeFileSync(join(home, ".omp", "pstack-models.md"), "session hook: off\nbug-fix: anthropic/claude-sonnet-5-5\n");
       writeFileSync(join(home, "preload.mjs"), preload);
       writeFileSync(join(home, "run.mjs"), script);
-      const args = withRegistry ? ["--preload", join(home, "preload.mjs"), join(home, "run.mjs")] : [join(home, "run.mjs")];
+      const args = withOmp ? ["--preload", join(home, "preload.mjs"), join(home, "run.mjs")] : [join(home, "run.mjs")];
       const result = spawnSync(process.execPath, args, { env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: "utf8" });
       if (result.status !== 0) throw new Error(result.stderr);
       return JSON.parse(result.stdout);
