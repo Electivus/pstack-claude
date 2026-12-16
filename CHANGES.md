@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 0.9.212 - OpenCode keeps routing, Claude Code adds Orca seats, and OMP checks task models
+
+OpenCode 2 now keeps routing when another skill is denied or replaced. It still requires `pstack-poteto-mode` from the same installation. In Claude Code sessions inside Orca, `orca seats:` adds workers to `arena` and `interrogate` panels. OMP now rejects a `poteto-agent` task without a model when the sheet specifies concrete models and OMP accepts a per-call model. This sync includes [upstream 0.9.188](https://github.com/michael-denyer/pstack-claude/commit/843f044e93e711ab78a4dbbf617570ca0873f676).
+
 ## 0.9.211 - Reflect follows the Pi agent runs on the active branch
 
 Reflect on Pi now starts from the current session file, even when compaction has hidden the opening prompt. It includes nested agents, reports missing child transcripts, and leaves out work that another branch added to a shared agent transcript.
