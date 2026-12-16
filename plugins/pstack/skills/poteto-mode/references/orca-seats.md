@@ -18,8 +18,30 @@ Seats join one step, Phase B of the [arena](../../arena/SKILL.md) skill, which [
 
 1. Before the first seat, load Orca's own `orchestration` skill and follow it to resolve the Orca CLI and print its version-matched guide with `skills get orchestration`. Take Orca commands from that guide and the installed CLI's help. Orca's docs mark orchestration as experimental, turned on under Settings → Experimental.
 2. Start the original panel members as the skill says. In the same step, start one Orca worker per extra seat, all in one new Orca Run, with the seat's agent, model, and effort. Never adopt a Run that an earlier panel started, and leave its workers alone. Record the Run ID and each worker's dispatch ID, workspace ID and absolute path from Orca. Use those paths for reruns, cleanup and the verdict. Never guess a folder name from an agent ID.
-3. Give each seat its own new child workspace. This file does not rely on the commit Orca starts it from, so open the seat's brief with `git checkout --detach <sha>`, where `<sha>` is this session's `HEAD`. A checkout leaves out uncommitted changes, so for interrogate, put the scope's uncommitted changes in a fresh temporary folder outside the repository. From the repository root, the folder gets a `git diff --binary HEAD` patch, and a copy of each file that `git ls-files -z --others --exclude-standard` lists, at the same path relative to the root. Tell the seat to apply the patch and copy those files in after the checkout.
+3. Give each seat its own new child workspace. Open the seat's brief with `git checkout --detach <sha>`. For arena, use this session's `HEAD`. For interrogate, use the SHA and any local changes from [Review scope](#review-scope).
 4. Give each seat the brief that the original panel members get, with absolute paths, and name its output location inside its own workspace. Add to every seat's brief: "Do not run `arena` or `interrogate`, ignore any pointer to the Orca seats reference, and start no Orca workers." That sentence is an instruction, not a block, so stop and drop a seat that Orca shows starting workers of its own. Orca stops a worker's helpers with it. Name any workspace those helpers made in the output.
+
+## Review scope
+
+Use [interrogate's scope](../../interrogate/SKILL.md#frame). Run this block at the repository root before starting the seats. It prints the SHA to check out. Stop if it fails.
+
+- For a commit or range, set `revision` to that commit or the range tip. Send the review target and any path limits in the brief. Do not send local changes, even for those paths.
+- For a review that includes local changes, set `revision` to the empty string and `snapshot` to a fresh temporary directory outside the repository. Pass the selected repository-relative files or directories as separate shell arguments. Pass `.` only when the scope includes the whole working tree.
+
+```sh
+set -eu
+if [ -n "$revision" ]; then
+  git rev-parse --verify --end-of-options "$revision^{commit}"
+else
+  : "${1:?supply the paths in scope}" "${snapshot:?supply a snapshot directory}"
+  sha=$(git rev-parse --verify HEAD)
+  git --literal-pathspecs diff --binary --no-ext-diff --no-textconv "$sha" -- "$@" > "$snapshot/tracked.patch"
+  git --literal-pathspecs ls-files -z --others --exclude-standard -- "$@" > "$snapshot/untracked.z"
+  printf '%s\n' "$sha"
+fi
+```
+
+For a working-tree review, copy only the NUL-delimited paths in `untracked.z` into a separate files directory under `snapshot`. Preserve relative paths and symlinks without following them. After checkout, have each seat apply the patch if nonempty and copy those files to the same paths.
 
 ## Wait for the panel
 

@@ -39,6 +39,18 @@ describe("OMP poteto-agent model guard", () => {
     }
   });
 
+  test("the shipped instructions and model guard let a mixed panel inherit without sending an alias", () => {
+    const section = RUNTIMES.find((r) => r.name === "OMP").modelNames();
+    const mapping = readFileSync(join(plugin, "skills/poteto-mode/references/omp-tools.md"), "utf8");
+    expect(mapping).toContain(section);
+    expect(section).toContain("Omit `model` for `auto` or `inherit-parent`");
+    expect(section).toContain("For a concrete entry, pass only its selector as `model`");
+    for (const alias of ["auto", "inherit-parent"]) {
+      const tasks = [{ agent: "poteto-agent", model: "provider/model" }, { agent: "poteto-agent" }];
+      expect(modelRefusal({ tasks }, `arena runners: provider/model, ${alias} @high`, perCall)).toBeUndefined();
+    }
+  });
+
   test("names only the missing item in a mixed batch", () => {
     const reason = modelRefusal({ tasks: [{ agent: "poteto-agent", name: "fine-item", model: "m" }, { agent: "poteto-agent", name: "missing-item" }] }, sheet, perCall);
     expect(reason).toContain("missing-item");
