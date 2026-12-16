@@ -25,23 +25,34 @@ Seats join one step, Phase B of the [arena](../../arena/SKILL.md) skill, which [
 
 Use [interrogate's scope](../../interrogate/SKILL.md#frame). Run this block at the repository root before starting the seats. It prints the SHA to check out. Stop if it fails.
 
-- For a commit or range, set `revision` to that commit or the range tip. Send the review target and any path limits in the brief. Do not send local changes, even for those paths.
-- For a review that includes local changes, set `revision` to the empty string and `snapshot` to a fresh temporary directory outside the repository. Pass the selected repository-relative files or directories as separate shell arguments. Pass `.` only when the scope includes the whole working tree.
+- For a commit or range, set `scope=revision` and `revision` to that commit or the range tip. Send the review target and any path limits in the brief. Do not send local changes, even for those paths.
+- For local changes, set `scope=staged` for the index alone or `scope=worktree` for the working tree, including untracked files. Set `snapshot` to a fresh temporary directory outside the repository. Pass the selected repository-relative paths as separate shell arguments. Pass `.` only for a repository-wide review.
 
 ```sh
 set -eu
-if [ -n "$revision" ]; then
+if [ "$scope" = revision ]; then
   git rev-parse --verify --end-of-options "$revision^{commit}"
 else
   : "${1:?supply the paths in scope}" "${snapshot:?supply a snapshot directory}"
   sha=$(git rev-parse --verify HEAD)
-  git --literal-pathspecs diff --binary --no-ext-diff --no-textconv "$sha" -- "$@" > "$snapshot/tracked.patch"
-  git --literal-pathspecs ls-files -z --others --exclude-standard -- "$@" > "$snapshot/untracked.z"
+  case "$scope" in
+    staged)
+      : > "$snapshot/untracked.z"
+      set -- --cached "$sha" -- "$@"
+      ;;
+    worktree)
+      git --literal-pathspecs ls-files -z --others --exclude-standard -- "$@" > "$snapshot/untracked.z"
+      set -- "$sha" -- "$@"
+      ;;
+    *) exit 1 ;;
+  esac
+  git --literal-pathspecs diff --binary --no-ext-diff --no-textconv --no-color \
+    --src-prefix=a/ --dst-prefix=b/ "$@" > "$snapshot/tracked.patch"
   printf '%s\n' "$sha"
 fi
 ```
 
-For a working-tree review, copy only the NUL-delimited paths in `untracked.z` into a separate files directory under `snapshot`. Preserve relative paths and symlinks without following them. After checkout, have each seat apply the patch if nonempty and copy those files to the same paths.
+After checkout, have each seat apply a nonempty patch with `git apply --index` for a staged review or `git apply` for a working-tree review. Only for the latter, copy the NUL-delimited paths in `untracked.z` into a separate files directory under `snapshot` and have each seat copy them to the same paths. Preserve relative paths and symlinks without following them.
 
 ## Wait for the panel
 
