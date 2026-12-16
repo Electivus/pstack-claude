@@ -5,10 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const guide = readFileSync(new URL("../plugins/pstack/skills/poteto-mode/references/orca-seats.md", import.meta.url), "utf8");
-const capture = guide.match(/^```sh\n([\s\S]*?)^```/m)[1];
-const apply = `if [ -s "$snapshot/tracked.patch" ]; then
-  if [ "$scope" = staged ]; then git apply --index "$snapshot/tracked.patch"; else git apply "$snapshot/tracked.patch"; fi
-fi`;
+const [capture, apply] = [...guide.matchAll(/^```(?:bash|sh)\n([\s\S]*?)^```/gm)].map((match) => match[1]);
 
 function inRepo(check) {
   const root = mkdtempSync(join(tmpdir(), "pstack-orca-scope-"));
@@ -36,18 +33,18 @@ function inRepo(check) {
       const revision = scope === "revision" ? "HEAD~1" : "";
       const snapshot = mkdtempSync(join(root, "snapshot-"));
       const options = { env: { ...env, revision, snapshot, scope }, encoding: "utf8", stdio: "pipe" };
-      const run = (dir, script, args = []) => {
+      const run = (shell, dir, script, args = []) => {
         try {
-          return execFileSync("bash", ["-ec", script, "snapshot", ...args], { ...options, cwd: dir }).trim();
+          return execFileSync(shell, ["-ec", script, "snapshot", ...args], { ...options, cwd: dir }).trim();
         } catch (error) {
           throw new Error(error.stderr || error.message);
         }
       };
-      const sha = run(cwd, capture, paths);
+      const sha = run("bash", cwd, capture, paths);
       expect(sha).toBe(git("rev-parse", revision || "HEAD"));
       if (revision) expect(readdirSync(snapshot)).toEqual([]);
       git("-C", seat, "checkout", "-q", "--no-recurse-submodules", "--detach", sha);
-      run(seat, apply);
+      run("sh", seat, apply);
       return snapshot;
     };
     check({ cwd, seat, git, write, review });
@@ -68,6 +65,7 @@ function edits({ git, write }) {
 test("a revision checks out the requested commit, not HEAD or any local edits", () => {
   inRepo((repo) => {
     edits(repo);
+    writeFileSync(join(repo.seat, "seat-report"), "");
     repo.review("revision", "file[1].md", "new file");
     expect(readFileSync(join(repo.seat, "file[1].md"), "utf8")).toBe("base\n");
   });
@@ -77,6 +75,7 @@ test.each(["staged", "unstaged", "worktree"])("%s preserves the comparison and M
   inRepo((repo) => {
     const { git, seat, review } = repo;
     edits(repo);
+    repo.write("file1.md", "also outside the unstaged scope");
     git("config", "apply.whitespace", "fix");
     const snapshot = review(scope, "file[1].md", "new file");
     expect(readFileSync(join(seat, "file[1].md"), "utf8")).toBe(scope === "staged" ? "staged edit  \n" : "selected edit  \n");
@@ -92,11 +91,15 @@ test("an unstaged directory review sends no staged-only files or untracked paths
   inRepo((repo) => {
     edits(repo);
     const { git, seat, review } = repo;
+    repo.write("line\nbreak", "index");
+    git("add", "line\nbreak");
+    repo.write("line\nbreak", "working tree");
     const snapshot = review("unstaged", ".");
     expect(git("-C", seat, "diff")).toBe(git("diff"));
     expect(git("-C", seat, "status", "--porcelain")).not.toContain("file1.md");
+    expect(readFileSync(join(snapshot, "untracked.z"), "utf8")).toBe("");
     for (const file of readdirSync(snapshot)) {
-      expect(readFileSync(join(snapshot, file), "utf8")).not.toMatch(/private|new file/);
+      expect(readFileSync(join(snapshot, file), "utf8")).not.toContain("private");
     }
   });
 });
@@ -135,10 +138,19 @@ test.each(["staged", "unstaged", "worktree", "revision"])("%s refuses a stale su
       git("commit", "-qm", "pin two");
       git("commit", "--allow-empty", "-qm", "head");
     }
-    const before = git("status", "--porcelain");
+    git("config", "diff.ignoreSubmodules", "all");
+    const before = git("status", "--porcelain", "--ignore-submodules=none");
     expect(() => review(scope, "dep")).toThrow("submodule reproduction unavailable");
     expect(readFileSync(join(seat, "dep/version"), "utf8")).toBe("one\n");
     expect(readFileSync(join(cwd, "dep/version"), "utf8")).toBe("two\n");
-    expect(git("status", "--porcelain")).toBe(before);
+    expect(git("status", "--porcelain", "--ignore-submodules=none")).toBe(before);
+    if (scope === "revision") {
+      const dep = join(seat, "dep");
+      git("-C", dep, "checkout", "-q", "--detach", git("-C", local, "rev-parse", "HEAD"));
+      review(scope, "dep");
+      expect(readFileSync(join(dep, "version"), "utf8")).toBe("two\n");
+      writeFileSync(join(dep, "version"), "dirty\n");
+      expect(() => review(scope, "dep")).toThrow("submodule reproduction unavailable");
+    }
   });
 });

@@ -18,41 +18,85 @@ Seats join one step, Phase B of the [arena](../../arena/SKILL.md) skill, which [
 
 1. Before the first seat, load Orca's own `orchestration` skill and follow it to resolve the Orca CLI and print its version-matched guide with `skills get orchestration`. Take Orca commands from that guide and the installed CLI's help. Orca's docs mark orchestration as experimental, turned on under Settings → Experimental.
 2. Start the original panel members as the skill says. In the same step, start one Orca worker per extra seat, all in one new Orca Run, with the seat's agent, model, and effort. Never adopt a Run that an earlier panel started, and leave its workers alone. Record the Run ID and each worker's dispatch ID, workspace ID and absolute path from Orca. Use those paths for reruns, cleanup and the verdict. Never guess a folder name from an agent ID.
-3. Give each seat its own new child workspace. Open the seat's brief with `git checkout --detach <sha>`. For arena, use this session's `HEAD`. For interrogate, use the SHA and any local changes from [Review scope](#review-scope).
+3. Give each seat its own new child workspace. For arena, open the brief with `git checkout --detach <sha>` using this session's `HEAD`. For interrogate, start with `git checkout --no-recurse-submodules --detach <sha>` using the SHA from [Review scope](#review-scope), then follow the snapshot instructions there.
 4. Give each seat the brief that the original panel members get, with absolute paths, and name its output location inside its own workspace. Add to every seat's brief: "Do not run `arena` or `interrogate`, ignore any pointer to the Orca seats reference, and start no Orca workers." That sentence is an instruction, not a block, so stop and drop a seat that Orca shows starting workers of its own. Orca stops a worker's helpers with it. Name any workspace those helpers made in the output.
 
 ## Review scope
 
-Use [interrogate's scope](../../interrogate/SKILL.md#frame). Run this block at the repository root before starting the seats. It prints the SHA to check out. Stop if it fails.
+Use [interrogate's scope](../../interrogate/SKILL.md#frame). Run this Bash script at the repository root before starting the seats. It prints the SHA to check out. A local patch cannot install a submodule's files, so capture stops on a changed gitlink. If capture, checkout or application fails, report reproduction unavailable and do not run tests.
 
-- For a commit or range, set `scope=revision` and `revision` to that commit or the range tip. Send the review target and any path limits in the brief. Do not send local changes, even for those paths.
-- For local changes, set `scope=staged` for the index alone or `scope=worktree` for the working tree, including untracked files. Set `snapshot` to a fresh temporary directory outside the repository. Pass the selected repository-relative paths as separate shell arguments. Pass `.` only for a repository-wide review.
+- For a commit or range, set `scope=revision` and `revision` to that commit or the range tip. Send the review target and any path limits in the brief. Do not send local changes.
+- For local changes, set `scope=staged` for HEAD to index, `scope=unstaged` for index to working tree, or `scope=worktree` for HEAD to working tree including untracked files. Set `snapshot` to a fresh temporary directory outside the repository. Pass the selected repository-relative paths as separate arguments. Pass `.` only for a repository-wide review.
+
+```bash
+set -eu
+if [ "$scope" = revision ]; then
+  git rev-parse --verify --end-of-options "${revision:?supply the revision}^{commit}"
+  exit
+fi
+
+: "${1:?supply the paths in scope}" "${snapshot:?supply a snapshot directory}"
+sha=$(git rev-parse --verify HEAD)
+diff=(git --literal-pathspecs diff --no-ext-diff --no-textconv --no-color --no-renames
+      --ignore-submodules=none --ita-invisible-in-index)
+patch() {
+  local modes
+  modes=$("${diff[@]}" --raw "$@")
+  if printf '%s\n' "$modes" | grep -E '^:(160000 |[0-7]+ 160000 )' >/dev/null; then
+    echo "submodule reproduction unavailable: a patch cannot install a gitlink's files" >&2
+    exit 1
+  fi
+  "${diff[@]}" --binary --src-prefix=a/ --dst-prefix=b/ "$@"
+}
+
+: > "$snapshot/untracked.z"
+case "$scope" in
+  staged) patch --cached "$sha" -- "$@" ;;
+  unstaged)
+    "${diff[@]}" --name-only -z -- "$@" > "$snapshot/paths.z"
+    paths=()
+    while IFS= read -r -d '' path; do paths+=("$path"); done < "$snapshot/paths.z"
+    if [ "${#paths[@]}" -gt 0 ]; then
+      patch --cached "$sha" -- "${paths[@]}" > "$snapshot/index.patch"
+      patch -- "${paths[@]}"
+    fi
+    ;;
+  worktree)
+    git --literal-pathspecs ls-files -z --others --exclude-standard -- "$@" > "$snapshot/untracked.z"
+    patch "$sha" -- "$@"
+    ;;
+  *) exit 1 ;;
+esac > "$snapshot/tracked.patch"
+printf '%s\n' "$sha"
+```
+
+Give each seat the same `scope` and, for local reviews, the absolute `snapshot` path. Have it run this block in its own workspace after checkout, before testing. Never fetch, initialize or update submodules for a review.
 
 ```sh
 set -eu
 if [ "$scope" = revision ]; then
-  git rev-parse --verify --end-of-options "$revision^{commit}"
+  modules=$(git submodule status --recursive)
+  changes=$(git status --porcelain=v2 --ignore-submodules=none)
+  if printf '%s\n' "$modules" | grep '^[^ ]' >/dev/null ||
+     printf '%s\n' "$changes" | grep -E '^[12u] .. S' >/dev/null; then
+    echo "submodule reproduction unavailable: checkout does not match the revision" >&2
+    exit 1
+  fi
 else
-  : "${1:?supply the paths in scope}" "${snapshot:?supply a snapshot directory}"
-  sha=$(git rev-parse --verify HEAD)
-  case "$scope" in
-    staged)
-      : > "$snapshot/untracked.z"
-      set -- --cached "$sha" -- "$@"
-      ;;
-    worktree)
-      git --literal-pathspecs ls-files -z --others --exclude-standard -- "$@" > "$snapshot/untracked.z"
-      set -- "$sha" -- "$@"
-      ;;
-    *) exit 1 ;;
-  esac
-  git --literal-pathspecs diff --binary --no-ext-diff --no-textconv --no-color \
-    --src-prefix=a/ --dst-prefix=b/ "$@" > "$snapshot/tracked.patch"
-  printf '%s\n' "$sha"
+  if [ "$scope" = unstaged ] && [ -s "$snapshot/index.patch" ]; then
+    git apply --whitespace=nowarn --index "$snapshot/index.patch"
+  fi
+  if [ -s "$snapshot/tracked.patch" ]; then
+    if [ "$scope" = staged ]; then
+      git apply --whitespace=nowarn --index "$snapshot/tracked.patch"
+    else
+      git apply --whitespace=nowarn "$snapshot/tracked.patch"
+    fi
+  fi
 fi
 ```
 
-After checkout, have each seat apply a nonempty patch with `git apply --index` for a staged review or `git apply` for a working-tree review. Only for the latter, copy the NUL-delimited paths in `untracked.z` into a separate files directory under `snapshot` and have each seat copy them to the same paths. Preserve relative paths and symlinks without following them.
+For `unstaged`, the index is context, not a review target. Review only `git diff`, never `git diff HEAD` or `git diff --cached`. For `staged`, review `git diff --cached`. Only for `worktree`, copy the NUL-delimited paths in `untracked.z` into a separate files directory under `snapshot` and have each seat copy them to the same paths. Preserve relative paths and symlinks without following them.
 
 ## Wait for the panel
 
