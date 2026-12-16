@@ -44,7 +44,8 @@ describe("OMP poteto-agent model guard", () => {
     const mapping = readFileSync(join(plugin, "skills/poteto-mode/references/omp-tools.md"), "utf8");
     expect(mapping).toContain(section);
     expect(section).toContain("Omit `model` for `auto` or `inherit-parent`");
-    expect(section).toContain("For a concrete entry, pass only its selector as `model`");
+    expect(section).toContain("`provider/model-id:high`");
+    expect(section).toContain("operator and project");
     for (const alias of ["auto", "inherit-parent"]) {
       const tasks = [{ agent: "poteto-agent", model: "provider/model" }, { agent: "poteto-agent" }];
       expect(modelRefusal({ tasks }, `arena runners: provider/model, ${alias} @high`, perCall)).toBeUndefined();
@@ -62,9 +63,16 @@ describe("OMP poteto-agent model guard", () => {
     expect(modelRefusal(item, sheet)).toBeUndefined();
     expect(modelRefusal(item, sheet, { perCallModel: false, agentModelOverrides: {} })).toBeUndefined();
     expect(modelRefusal(item, sheet, { perCallModel: true })).toBeUndefined();
-    for (const agent of ["poteto-agent", "pstack:poteto-agent"]) {
-      const overridden = { perCallModel: true, agentModelOverrides: { [agent]: "anthropic/claude-haiku-5-5" } };
-      expect(modelRefusal({ tasks: [item, { agent: "pstack:poteto-agent" }] }, sheet, overridden)).toBeUndefined();
+  });
+
+  test("an exact override exempts only that spelling in a mixed batch", () => {
+    const tasks = [{ name: "bare-item", agent: "poteto-agent" }, { name: "qualified-item", agent: "pstack:poteto-agent" }];
+    for (const [overridden, required] of [tasks, tasks.toReversed()]) {
+      const policy = { ...perCall, agentModelOverrides: { [overridden.agent]: "provider/other" } };
+      expect(modelRefusal(overridden, sheet, policy)).toBeUndefined();
+      const reason = modelRefusal({ tasks }, sheet, policy);
+      expect(reason).toContain(required.name);
+      expect(reason).not.toContain(overridden.name);
     }
   });
 
@@ -72,6 +80,12 @@ describe("OMP poteto-agent model guard", () => {
     const item = { agent: "poteto-agent" };
     expect(modelRefusal(item, "\uFEFFfeature, refactoring: inherit-parent\nbug-fix: x/y", perCall)).toBeUndefined();
     expect(modelRefusal(item, "\uFEFFbug-fix: x/y", perCall)).toContain("bug-fix: x/y");
+  });
+
+  test("converts sheet effort to OMP selector syntax without dropping route pins", () => {
+    const reason = modelRefusal({ agent: "poteto-agent" }, "arena runners: a/x @high, b/y@route @low, c/z", perCall);
+    expect(reason).toContain("arena runners: a/x:high, b/y@route:low, c/z");
+    expect(reason).not.toContain(" @");
   });
 
   test("says which model to pass, for a listed role and for a role with no line", () => {
@@ -83,27 +97,50 @@ describe("OMP poteto-agent model guard", () => {
 });
 
 describe("OMP extension model guard", () => {
-  const registry = "@oh-my-pi/pi-coding-agent/config/registry";
-  // Stands in for omp's settings registry: a handle reads its id from whichever layers it is given.
-  const preload = `Bun.plugin({ setup(build) { build.module(${JSON.stringify(registry)}, () => ({ loader: "object", exports: { lookup: (id) => ({ get: (layers) => layers[id] }) } })); } });`;
+  const preload = `Bun.plugin({ setup(build) {
+    const provide = (path, exports) => build.module("@oh-my-pi/pi-coding-agent/" + path, () => ({ loader: "object", exports }));
+    provide("config/registry", { lookup: id => ({ get: layers => layers[id] }) });
+    provide("config/settings", { findScopedSettings: () => globalThis.active });
+    provide("task/settings", {
+      perCallModelEnabled: (s, kind) => kind === "task" && s.enabled,
+      cfgTaskAgentModelOverrides: { get: s => s.overrides },
+    });
+    provide("task/model-approval", {
+      parentModelGrantPattern: model => model.route,
+      assertPerCallModelApproved(model, grants, registry) {
+        if (model !== registry.parent || grants.parentModelPattern !== model.route ||
+            grants.settings !== globalThis.active || !grants.settings.approved) throw Error("not approved");
+      },
+    });
+  } });`;
   const script = `import pstack from ${JSON.stringify(new URL("../plugins/pstack/omp/index.mjs", import.meta.url).href)};
-    const settings = (operator, merged) => ({ ...merged, grantAuthority: () => operator });
-    const on = { "task.perCallModel": "on" };
-    const off = { "task.perCallModel": "off" };
+    const singleton = mode => ({ "task.perCallModel": mode, "task.agentModelOverrides": {}, grantAuthority() { return this; } });
+    const allowed = { enabled: true, overrides: {}, approved: true };
+    const model = { route: "provider/parent@pinned" };
+    const context = { model, modelRegistry: { parent: model } };
+    const input = { agent: "poteto-agent" };
     const cases = {
-      on: settings(on, { ...on, "task.agentModelOverrides": {} }),
-      off: settings(off, { ...off, "task.agentModelOverrides": {} }),
-      onlyProjectOn: settings(off, { ...on, "task.agentModelOverrides": {} }),
-      override: settings(on, { ...on, "task.agentModelOverrides": { "poteto-agent": "anthropic/claude-haiku-5-5" } }),
+      on: allowed,
+      off: { ...allowed, enabled: false },
+      denied: { ...allowed, approved: false },
+      override: { ...allowed, overrides: { "poteto-agent": "provider/other" } },
       noSettings: undefined,
     };
     const out = {};
-    for (const [name, value] of Object.entries(cases)) {
+    for (const mode of ["on", "off"]) {
       const handlers = new Map();
-      pstack({ on: (event, fn) => handlers.set(event, fn), pi: { settings: value } });
+      pstack({ on: (event, fn) => handlers.set(event, fn), pi: { settings: singleton(mode) } });
       const guard = handlers.get("tool_call");
-      out[name] = (await guard({ toolName: "task", input: { agent: "poteto-agent" } })) ?? null;
-      if (name === "on") out.otherTool = (await guard({ toolName: "other", input: { agent: "poteto-agent" } })) ?? null;
+      const call = async (ctx, toolName = "task") => (await guard({ toolName, input }, ctx)) ?? null;
+      const results = out[mode] = {};
+      for (const [name, active] of Object.entries(cases)) {
+        globalThis.active = active;
+        results[name] = await call(context);
+      }
+      globalThis.active = allowed;
+      results.otherTool = await call(context, "other");
+      results.noModel = await call({});
+      results.noSingleRoute = await call({ ...context, model: {} });
     }
     console.log(JSON.stringify(out));`;
 
@@ -123,15 +160,20 @@ describe("OMP extension model guard", () => {
     }
   }
 
-  test("blocks only where omp would accept a per-call model, with the session hook off", () => {
-    const out = runGuard(true);
-    expect(out.on.block).toBe(true);
-    expect(out.on.reason).toContain("bug-fix: anthropic/claude-sonnet-5-5");
-    for (const name of ["off", "onlyProjectOn", "override", "noSettings", "otherTool"]) expect(out[name]).toBeNull();
+  test("follows the active scope and native parent approval, regardless of global settings", () => {
+    for (const out of Object.values(runGuard(true))) {
+      expect(out.on?.block).toBe(true);
+      expect(out.on.reason).toContain("bug-fix: anthropic/claude-sonnet-5-5");
+      for (const name of ["off", "denied", "override", "noSettings", "noModel", "noSingleRoute", "otherTool"]) {
+        expect(out[name]).toBeNull();
+      }
+    }
   });
 
-  test("blocks nothing when omp's settings registry is missing", () => {
-    for (const value of Object.values(runGuard(false))) expect(value).toBeNull();
+  test("blocks nothing when OMP's settings or approval API is missing", () => {
+    for (const out of Object.values(runGuard(false))) {
+      for (const value of Object.values(out)) expect(value).toBeNull();
+    }
   });
 });
 
