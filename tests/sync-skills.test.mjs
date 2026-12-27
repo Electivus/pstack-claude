@@ -1,7 +1,7 @@
 // open-pstack's sync-skills step: editable skill copies that an update must
 // not overwrite once the user or the agent has changed them.
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { execute } from "../installer/lib/steps.mjs";
@@ -158,6 +158,72 @@ describe("sync-skills", () => {
     release(2);
     for (let run = 0; run < 2; run++) expect(sync().detail).toContain("how has your changes, and another skill there has the same name");
     expect([read("how", file), read("why", "SKILL.md")]).toEqual(["mine", "why 2"]);
+  });
+
+  // Windows lets only some accounts create links.
+  describe.skipIf(process.platform === "win32")("links", () => {
+    const updatesOnlyWhy = () => {
+      release(2);
+      expect(sync().detail).toBe("1 installed or updated\n  kept your changed how. To take the new version of one, delete its folder and run again.");
+      expect([read("how", "SKILL.md"), read("why", "SKILL.md")]).toEqual(["how 1", "why 2"]);
+    };
+
+    test.each([
+      ["a folder", "shared"],
+      ["a file", "shared/a.md"],
+      ["nothing", "gone"],
+    ])("a link to %s in a skill is a change, and the other skills update", (_, target) => {
+      sync();
+      write(join(from, "..", "shared", "a.md"), "shared");
+      symlinkSync(join(from, "..", target), join(to, "how", "notes"));
+      updatesOnlyWhy();
+      expect(lstatSync(join(to, "how", "notes")).isSymbolicLink()).toBe(true);
+    });
+
+    test("a skill folder that was moved and linked back stays linked", () => {
+      sync();
+      renameSync(join(to, "how"), join(from, "..", "my-how"));
+      symlinkSync(join(from, "..", "my-how"), join(to, "how"));
+      updatesOnlyWhy();
+      expect(lstatSync(join(to, "how")).isSymbolicLink()).toBe(true);
+    });
+
+    test("another skill's name counts through a link, and links in a circle end", () => {
+      write(join(from, "..", "repo", "how", "SKILL.md"), "another how");
+      mkdirSync(join(home, "skills", "mine"), { recursive: true });
+      symlinkSync(join(from, "..", "repo", "how"), join(home, "skills", "mine", "how"));
+      for (const [name, target] of [["loop", "mine"], ["up", "."], ["home", ".."]]) symlinkSync(join(home, "skills", target), join(home, "skills", "mine", name));
+      expect(sync().detail).toBe("1 installed or updated\n  left out how: another skill there has that name");
+    });
+
+    test("a link to the installed skill is not another skill", () => {
+      sync();
+      symlinkSync(join(to, "how"), join(home, "skills", "how"));
+      release(2);
+      expect(sync().detail).toBe("2 installed or updated");
+      expect(readFileSync(join(home, "skills", "how", "SKILL.md"), "utf8")).toBe("how 2");
+    });
+  });
+
+  test("a file where a skill's folder was stays, and the other skills update", () => {
+    sync();
+    rmSync(join(to, "how"), { recursive: true });
+    write(join(to, "how"), "mine");
+    release(2);
+    expect(sync().detail).toContain("kept your changed how.");
+    expect([read("how"), read("why", "SKILL.md")]).toEqual(["mine", "why 2"]);
+  });
+
+  test.each([
+    ["inside another skill's references", "research/foo/references/how", false],
+    ["in node_modules", "research/node_modules/how", false],
+    ["inside another skill", "research/foo/extra/how", true],
+    ["in a hidden folder", ".team/how", true],
+  ])("a skill %s takes the name only if Hermes reads it", (_, folder, taken) => {
+    write(join(home, "skills", "research", "foo", "SKILL.md"), "foo");
+    write(join(home, "skills", folder, "SKILL.md"), "another how");
+    sync();
+    expect(existsSync(join(to, "how"))).toBe(!taken);
   });
 
   test("a skill the release dropped goes only when it holds no local work", () => {
