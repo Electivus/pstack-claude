@@ -87,7 +87,7 @@ const EXECUTORS = {
     return warnings.length ? { ok: true, detail: warnings.join("\n  ") } : { ok: true };
   },
   "sync-skills": (step) => {
-    const { written, kept, taken, removed, warnings } = syncSkills(step.from, step.to);
+    const { written, kept, taken, clashing, removed, warnings } = syncSkills(step.from, step.to);
     return {
       ok: true,
       skipped: !written.length && !removed.length,
@@ -95,6 +95,7 @@ const EXECUTORS = {
         `${written.length} installed or updated${removed.length ? `, ${removed.length} removed` : ""}`,
         ...(kept.length ? [`kept your changed ${kept.join(", ")}. To take the new version of one, delete its folder and run again.`] : []),
         ...(taken.length ? [`left out ${taken.join(", ")}: another skill there has that name`] : []),
+        ...clashing.map((name) => `${name} has your changes, and another skill there has the same name, so that name loads neither. Remove or rename one of them.`),
         ...warnings,
       ].join("\n  "),
     };

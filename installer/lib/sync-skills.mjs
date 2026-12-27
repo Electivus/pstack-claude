@@ -28,8 +28,8 @@ const skillNames = (dir) =>
     .filter((entry) => entry.isDirectory() && entryExists(join(dir, entry.name, "SKILL.md")))
     .map((entry) => entry.name);
 
-// Skills elsewhere under the runtime's skills folder. Two of one name are
-// ambiguous there, and the runtime then loads neither.
+// Skills elsewhere under the runtime's skills folder. The runtime refuses a
+// plain name that two of them share.
 function otherSkills(root, ours) {
   const others = new Set();
   for (const path of readdirSync(root, { recursive: true })) {
@@ -51,8 +51,12 @@ function readManifest(file) {
 // directory, where the user and the agent may edit it. The manifest holds the
 // hash of each file as installed. A skill whose installed files changed or went
 // missing since then is left as it is, and so is one this installer did not
-// write. Files added beside the installed ones move to the new version. A skill
-// whose folder is gone is installed again.
+// write. Files added beside the installed ones move to the new version, unless
+// it ships something else at their path: then the skill counts as changed. A
+// skill whose folder is gone is installed again.
+//
+// A skill goes when another one has its name or the release dropped it, but only
+// if its folder is exactly as installed.
 //
 // The scratch directory goes beside the skills directory, not inside it, so an
 // interrupted run leaves nothing there that loads as a second copy of a skill.
@@ -62,13 +66,25 @@ export function syncSkills(from, to) {
   const installed = readManifest(manifest);
   mkdirSync(to, { recursive: true });
   const others = otherSkills(root, basename(to));
-  const result = { written: [], kept: [], taken: [], removed: [] };
+  const result = { written: [], kept: [], taken: [], clashing: [], removed: [] };
   const shippedNames = skillNames(from);
   const scratch = mkdtempSync(join(dirname(root), `.pstack-stage-${process.pid}-${basename(root)}-`));
+  // Whether the skill's folder is gone, after removing one without local work.
+  const removeUntouched = (name) => {
+    const dest = join(to, name);
+    if (!entryExists(dest)) return true;
+    const local = hashes(dest);
+    const before = installed[name] ?? {};
+    if (!Object.keys({ ...local, ...before }).every((path) => local[path] === before[path])) return false;
+    rmSync(dest, { recursive: true, force: true });
+    delete installed[name];
+    result.removed.push(name);
+    return true;
+  };
   try {
     for (const name of shippedNames) {
       if (others.has(name)) {
-        result.taken.push(name);
+        (removeUntouched(name) ? result.taken : result.clashing).push(name);
         continue;
       }
       const dest = join(to, name);
@@ -76,18 +92,21 @@ export function syncSkills(from, to) {
       const before = installed[name];
       const present = entryExists(dest);
       const local = present ? hashes(dest) : {};
+      const added = Object.keys(local).filter((path) => !(path in (before ?? {})));
+      const collides = (path) =>
+        path in shipped ? local[path] !== shipped[path] : Object.keys(shipped).some((other) => other.startsWith(`${path}/`) || path.startsWith(`${other}/`));
       const matches = (files) => Object.entries(files).every(([path, hash]) => local[path] === hash);
       if (present && matches(shipped) && Object.keys(before ?? {}).every((path) => path in shipped)) {
         installed[name] = shipped;
         continue;
       }
-      if (present && !(before && matches(before))) {
+      if (present && !(before && matches(before) && !added.some(collides))) {
         result.kept.push(name);
         continue;
       }
       const fresh = join(scratch, name);
       cpSync(join(from, name), fresh, { recursive: true, filter: (src) => !isCache(posix(relative(join(from, name), src))) });
-      for (const path of Object.keys(local).filter((path) => !(path in before) && !(path in shipped))) {
+      for (const path of added.filter((path) => !(path in shipped))) {
         mkdirSync(dirname(join(fresh, path)), { recursive: true });
         cpSync(join(dest, path), join(fresh, path));
       }
@@ -102,15 +121,8 @@ export function syncSkills(from, to) {
       installed[name] = shipped;
       result.written.push(name);
     }
-    // A skill this version no longer ships goes, unless it holds local work.
     for (const name of Object.keys(installed).filter((name) => !shippedNames.includes(name))) {
-      const dest = join(to, name);
-      const local = entryExists(dest) ? hashes(dest) : {};
-      const same = Object.keys({ ...local, ...installed[name] }).every((path) => local[path] === installed[name][path]);
-      if (same) {
-        rmSync(dest, { recursive: true, force: true });
-        result.removed.push(name);
-      }
+      removeUntouched(name);
       delete installed[name];
     }
   } finally {

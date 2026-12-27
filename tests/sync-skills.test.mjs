@@ -79,6 +79,26 @@ describe("sync-skills", () => {
     expect([read("how", "SKILL.md"), read("how", "references", "learned.md")]).toEqual(["how 3", "learned"]);
   });
 
+  test.each([
+    ["the same path", "references/new.md", "references/new.md"],
+    ["a folder where the added file is", "notes", "notes/a.md"],
+    ["a file where the added folder is", "notes/a.md", "notes"],
+  ])("an added file stays when the release ships %s", (_, added, shipped) => {
+    sync();
+    write(join(to, "how", added), "learned");
+    release(2);
+    write(join(from, "how", shipped), "shipped");
+    for (let run = 0; run < 2; run++) expect(sync().detail).toContain("kept your changed how.");
+    expect([read("how", "SKILL.md"), read("how", added), read("why", "SKILL.md")]).toEqual(["how 1", "learned", "why 2"]);
+  });
+
+  test("an added file that the release ships unchanged does not hold the update back", () => {
+    sync();
+    for (const dir of [from, to]) write(join(dir, "how", "references", "new.md"), "same");
+    release(2);
+    expect(sync().detail).toBe("2 installed or updated");
+  });
+
   test("a change that is undone, or a folder that is deleted, takes updates again", () => {
     sync();
     write(join(to, "how", "SKILL.md"), "edited");
@@ -115,6 +135,29 @@ describe("sync-skills", () => {
     expect(sync().detail).toBe("1 installed or updated\n  left out how: another skill there has that name");
     expect(existsSync(join(to, "how"))).toBe(false);
     expect(read("why", "SKILL.md")).toBe("why 1");
+  });
+
+  test("an installed skill whose name another skill takes later goes, and returns once the name is free", () => {
+    sync();
+    const other = join(home, "skills", "research", "how");
+    write(join(other, "SKILL.md"), "another how");
+    expect(sync()).toEqual({ ok: true, skipped: false, detail: "0 installed or updated, 1 removed\n  left out how: another skill there has that name" });
+    expect(existsSync(join(to, "how"))).toBe(false);
+    rmSync(other, { recursive: true });
+    expect(sync().detail).toBe("1 installed or updated");
+    expect(read("how", "SKILL.md")).toBe("how 1");
+  });
+
+  test.each([
+    ["changed file", "SKILL.md"],
+    ["added file", "references/learned.md"],
+  ])("an installed skill with a %s stays when another skill takes its name, and the run says so", (_, file) => {
+    sync();
+    write(join(to, "how", file), "mine");
+    write(join(home, "skills", "research", "how", "SKILL.md"), "another how");
+    release(2);
+    for (let run = 0; run < 2; run++) expect(sync().detail).toContain("how has your changes, and another skill there has the same name");
+    expect([read("how", file), read("why", "SKILL.md")]).toEqual(["mine", "why 2"]);
   });
 
   test("a skill the release dropped goes only when it holds no local work", () => {
