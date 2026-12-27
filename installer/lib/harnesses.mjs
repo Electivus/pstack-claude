@@ -1,4 +1,5 @@
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 const REPO = "michael-denyer/pstack-claude";
 const SKILLS_LABEL =
@@ -17,6 +18,26 @@ export const AGY_LAYOUT = {
   exclude: ["agents"],
 };
 
+// The home of the profile a bare `hermes` command runs in, so the copy lands
+// where `hermes plugins enable` looks. HERMES_HOME may name a profile's own
+// directory. Otherwise the profile saved by `hermes profile use` applies, even
+// when HERMES_HOME names the root. A saved profile that was deleted is not
+// created again: Hermes then refuses the enable step and says how to switch.
+export function resolveHermesHome({ home, env, platform }) {
+  const value = (env.HERMES_HOME ?? "").trim();
+  const native = platform === "win32" ? join(env.LOCALAPPDATA || join(home, "AppData", "Local"), "hermes") : join(home, ".hermes");
+  const root = value ? resolve(value.replace(/^~(?=$|[\\/])/, () => home)) : native;
+  if (basename(dirname(root)) === "profiles") return root;
+  let profile = "";
+  try {
+    profile = readFileSync(join(root, "active_profile"), "utf8").replace(/^\uFEFF/, "").trim();
+  } catch {
+    // No saved profile.
+  }
+  const saved = join(root, "profiles", profile);
+  return profile && profile !== "default" && existsSync(saved) ? saved : root;
+}
+
 // Vibe loads user plugins from $VIBE_HOME/plugins when VIBE_HOME is set. It
 // expands a leading ~ to the home directory, and so does this. Any other
 // relative value is ignored, with a warning, since Vibe resolves it against
@@ -29,12 +50,13 @@ export function resolveVibeHome(value = "", home, pathSep = sep) {
   return { root, to: join(root, "plugins", "pstack"), ignored };
 }
 
-// One row per harness. `steps` is a list of tagged steps: run (spawn the CLI),
-// copy (a tree), stage (a fresh copy without the top-level entries in exclude),
-// link-skills (one symlink per skill) or manual (in-session instructions,
-// nothing to run). Profiles that transform the staged plugin tree declare
-// `layout` here so build validators and the generator read the same overlay or
-// exclusion data.
+// One row per harness. `steps` is a list of tagged steps: run (spawn the
+// CLI), copy (a tree), stage (a fresh copy without the top-level entries in
+// exclude), link-skills (one symlink per skill), sync-skills (one editable
+// copy per skill) or manual (in-session instructions, nothing to run).
+// Profiles that transform the staged plugin tree declare `layout` here so
+// build validators and the generator read the same overlay or exclusion
+// data.
 export const HARNESSES = [
   {
     id: "claude",
@@ -189,6 +211,23 @@ export const HARNESSES = [
         to: resolve(env.FREEHAND_HOME || join(home, ".freehand"), "skills"),
       },
     ],
+  },
+  {
+    id: "hermes",
+    name: "Hermes Agent",
+    bin: "hermes",
+    needsBundle: true,
+    // Skills are copies in Hermes's own skills folder, where its background
+    // review can improve them. Links would send its edits into the staged copy,
+    // which the next run replaces. The plugin holds only the routing.
+    steps: ({ home, env, platform, pluginDir }) => {
+      const hermesHome = resolveHermesHome({ home, env, platform });
+      return [
+        { kind: "sync-skills", from: join(pluginDir, "skills"), to: join(hermesHome, "skills", "pstack") },
+        { kind: "stage", from: join(pluginDir, "hermes"), to: join(hermesHome, "plugins", "pstack") },
+        run("hermes", "plugins", "enable", "pstack"),
+      ];
+    },
   },
   {
     id: "skills",

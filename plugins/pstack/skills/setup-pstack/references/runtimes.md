@@ -1,6 +1,6 @@
 # Other runtimes
 
-The role lines are the same everywhere. What differs is the sheet path, how the runtime loads it, and how you list models. Detect models with the runtime's own tool and never write a slug you have not seen listed. A runtime whose subagent call has no model parameter still gets the sheet, as the record of the user's choice, and applies it where it can. The `session hook` line applies to the Claude Code, Codex, GitHub Copilot, Muse, MiniMax Code, Antigravity, OMP, OpenCode 2, and Vibe plugins and to the pstack Pi extension.
+The role lines are the same everywhere. What differs is the sheet path, how the runtime loads it, and how you list models. Detect models with the runtime's own tool and never write a slug you have not seen listed. A runtime whose subagent call has no model parameter still gets the sheet, as the record of the user's choice, and applies it where it can. The `session hook` line applies to the Claude Code, Codex, GitHub Copilot, Muse, MiniMax Code, Antigravity, OMP, OpenCode 2, Vibe, and Hermes Agent plugins and to the pstack Pi extension.
 
 `<codex-home>` is `$CODEX_HOME` when that variable is set and `~/.codex` otherwise.
 
@@ -20,6 +20,7 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | Vibe | `${VIBE_HOME:-~/.vibe}/pstack-models.md` | the routing hook reads its `session hook` line; the agent reads its role lines | the `[[models]]` aliases in `config.toml`, see [vibe-tools.md](../../poteto-mode/references/vibe-tools.md#model-names) | native plugin load, routing hook, and subagent registration checked on Vibe 3.2.0 |
 | DeepSeek Harness | no role sheet | use the native delegation defaults | `list_subagent_models` when exposed, see [dsh-tools.md](../../poteto-mode/references/dsh-tools.md#model-names) | skills-only; no SessionStart hook or native pstack extension |
 | Freehand | no role sheet | model and effort apply to the session | `freehand models`, see [freehand-tools.md](../../poteto-mode/references/freehand-tools.md#model-names) | skills-only; discovery and headless invocation verified on 0.1.3 with a loopback provider |
+| Hermes Agent | `${HERMES_HOME:-~/.hermes}/pstack-models.md`, one for each Hermes profile | the plugin reads its `session hook` line; the agent reads its role lines | the `model` slash command in the session, see [hermes-tools.md](../../poteto-mode/references/hermes-tools.md#model-names) | install, routing, `session hook: off`, and skill loading checked on 1.1.0 and 1.1.1 for macOS with a stub model; role models through `advanced-delegation` checked live on a 1.1.1 canary |
 | Gemini CLI | `~/.gemini/pstack-models.md` | `@~/.gemini/pstack-models.md` in `~/.gemini/GEMINI.md` | the `model` slash command in the session | from published docs, no live session |
 | Prime Agent | no documented sheet path; Prime's configuration chooses models | | | no live session |
 
@@ -64,6 +65,12 @@ Follow [the Copilot setup](../copilot.md); its opening names the steps it replac
 - **Steps 3 and 5 (effort, validate).** `agents.spawn` has no model or effort field. Skip the effort questions in step 3 and effort validation in step 5, and omit the `default effort` line and `@<level>` suffixes.
 - **Step 4 (session hook).** The native plugin's `session_start` hook reads the sheet's `session hook` line.
 - **Step 7 (wire it in).** No include line: the hook reads the sheet, and the agent reads its role lines when a role model is needed.
+
+## Hermes Agent
+
+- **Steps 3 and 5 (effort, validate).** `delegate_task` has no effort field. Skip the effort questions in step 3 and effort validation in step 5, and omit the `default effort` line and `@<level>` suffixes. Tell the user that role models apply only through the `advanced-delegation` plugin described in the [mapping](../../poteto-mode/references/hermes-tools.md#model-names).
+- **Step 4 (session hook).** The plugin adds the mandate to the system prompt when a session starts, so a change applies to the next session.
+- **Step 7 (wire it in).** No include line: the plugin reads the `session hook` line, and the agent reads the role lines when a role model is needed.
 
 ## Kimi Code CLI
 

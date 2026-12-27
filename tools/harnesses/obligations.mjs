@@ -64,7 +64,7 @@ export const WINDOWS_HOOK_FORMS = {
     },
     command: (source) => sessionStartHooks(source)[0]?.command,
   },
-  module: { lacks: (_, { file }) => (/\.(?:[cm]?js|ts)$/.test(file) ? [] : ["is not a JavaScript or TypeScript module"]) },
+  module: { lacks: (_, { file }) => (/\.(?:[cm]?js|ts|py)$/.test(file) ? [] : ["is not a JavaScript, TypeScript, or Python module"]) },
   none: { lacks: () => [] },
   unknown: {
     lacks: (text) => (/commandWindows|powershell|2>NUL/i.test(text) ? ["carries a Windows form, so its Windows hook is no longer unknown"] : []),

@@ -72,6 +72,7 @@ const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`)
 // names, checked beside the term's row text, and `unmapped` terms its mapping
 // has no row for, each with the reason. A row with no entry answers every term.
 export const DECLARED = {
+  "Hermes Agent": { unmapped: { mcp__: MCP_DESKTOP_ONLY } },
   Freehand: {
     unmapped: {
       ".claude/skills": "freehand-tools.md gives Freehand's own project and user skill directories",
@@ -269,6 +270,7 @@ describe("declared mapping coverage", () => {
       "Vibe: mcp__",
       "Freehand: .claude/skills",
       "Freehand: mcp__",
+      "Hermes Agent: mcp__",
     ]);
   });
 });

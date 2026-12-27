@@ -17,6 +17,8 @@ On DeepSeek Harness, read the [platform mapping](../poteto-mode/references/dsh-t
 
 On Freehand, read the [platform mapping](../poteto-mode/references/freehand-tools.md), including its per-skill notes, before following this skill. If the relative link is missing, find `poteto-mode` in the skill catalog and open `references/freehand-tools.md` from its directory.
 
+On Hermes Agent, read the [platform mapping](../poteto-mode/references/hermes-tools.md), including its per-skill notes, before following this skill.
+
 Keep one canonical log.
 
 ## The format
