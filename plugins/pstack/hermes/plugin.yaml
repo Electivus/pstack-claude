@@ -1,0 +1,8 @@
+# Generated from VERSION by tools/generate.mjs.
+name: pstack
+version: "1.0.3"
+description: Routes engineering work to pstack's poteto-mode skill, which open-pstack installs.
+author: Michael Denyer
+license: MIT
+homepage: https://github.com/michael-denyer/pstack-claude
+requires_hermes: ">=1.1.0"

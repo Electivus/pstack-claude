@@ -21,6 +21,8 @@ On Vibe, read the [platform mapping](../poteto-mode/references/vibe-tools.md), i
 
 On Freehand, read the [platform mapping](../poteto-mode/references/freehand-tools.md), including its per-skill notes, before following this skill. If the relative link is missing, find `poteto-mode` in the skill catalog and open `references/freehand-tools.md` from its directory.
 
+On Hermes Agent, read the [platform mapping](../poteto-mode/references/hermes-tools.md), including its per-skill notes, before following this skill.
+
 Write the current runtime's per-role model override sheet. Each pstack skill names a default model inline; the override sheet adapts those defaults to the models you actually have access to.
 
 On any runtime other than Claude Code, read [Other runtimes](references/runtimes.md) first. Its table gives the sheet path, how the sheet loads, and how to list models, and your runtime's section says which steps change. The rest of this file describes Claude Code.
@@ -66,7 +68,7 @@ Write the current runtime's sheet with the shape below. Overwrite the whole file
 ```markdown
 # pstack model configuration
 
-Per-role model overrides for pstack skills. Each pstack SKILL.md names its defaults in a Models section; the values here override those defaults. Delete a line to fall back to the skill default. A value of `inherit-parent` or `auto` runs that role on the parent session's model (the `Agent` call omits `model`); an alias entry in a panel list still counts toward that panel's fan-out. A model may carry a reasoning effort, as in `opus @xhigh` (levels: low, medium, high, xhigh, max); the role's subagent then runs at that level, each entry of a panel list on its own. `default effort` sets the level for a value without one; `session` uses the runtime's platform mapping to start from the parent session's effort. On Codex this requires active-turn metadata or an explicit effort choice. `session hook: off` stops the supported runtime's pstack routing hook from injecting the poteto-mode mandate; any other value, or no line, leaves it on. Setting `PSTACK_SESSION_HOOK=off` in the environment also keeps the hook off on Claude Code, and on Codex, GitHub Copilot, Muse, Antigravity, and Vibe when the runtime passes the variable to its hooks; MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, and OpenCode 2 plugins read only the sheet.
+Per-role model overrides for pstack skills. Each pstack SKILL.md names its defaults in a Models section; the values here override those defaults. Delete a line to fall back to the skill default. A value of `inherit-parent` or `auto` runs that role on the parent session's model (the `Agent` call omits `model`); an alias entry in a panel list still counts toward that panel's fan-out. A model may carry a reasoning effort, as in `opus @xhigh` (levels: low, medium, high, xhigh, max); the role's subagent then runs at that level, each entry of a panel list on its own. `default effort` sets the level for a value without one; `session` uses the runtime's platform mapping to start from the parent session's effort. On Codex this requires active-turn metadata or an explicit effort choice. `session hook: off` stops the supported runtime's pstack routing hook from injecting the poteto-mode mandate; any other value, or no line, leaves it on. Setting `PSTACK_SESSION_HOOK=off` in the environment also keeps the hook off on Claude Code, and on Codex, GitHub Copilot, Muse, Antigravity, and Vibe when the runtime passes the variable to its hooks; MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, OpenCode 2, and Hermes Agent plugins read only the sheet.
 
 feature, refactoring: sonnet
 bug-fix: opus
@@ -91,7 +93,7 @@ On Claude Code, if `<config>/CLAUDE.md` does not already include `<config>/pstac
 
 ### 8. Confirm
 
-Tell the user where the override was written, how its model rows load, and whether the plugin hook is on. When `PSTACK_SESSION_HOOK` is `off` in the environment on Claude Code, or on Codex, GitHub Copilot, Muse, Antigravity, or Vibe when the runtime passes the variable to its hooks, say that it keeps the hook off over the sheet. MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, and OpenCode 2 plugins read only the sheet, so do not report it there. Re-running this skill updates the override sheet.
+Tell the user where the override was written, how its model rows load, and whether the plugin hook is on. When `PSTACK_SESSION_HOOK` is `off` in the environment on Claude Code, or on Codex, GitHub Copilot, Muse, Antigravity, or Vibe when the runtime passes the variable to its hooks, say that it keeps the hook off over the sheet. MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, OpenCode 2, and Hermes Agent plugins read only the sheet, so do not report it there. Re-running this skill updates the override sheet.
 
 ### 9. Offer a verification skill (optional)
 

@@ -1,0 +1,479 @@
+{
+  "id": "hermes",
+  "runtime": "Hermes Agent",
+  "version": "1.1.1",
+  "probed": "2026-12-27",
+  "variants": [
+    "default",
+    "eager"
+  ],
+  "tools": {
+    "browser_exec": {
+      "params": [
+        "code",
+        "session",
+        "timeout_s"
+      ]
+    },
+    "browser_vault": {
+      "params": [
+        "action",
+        "backend",
+        "handle",
+        "label",
+        "target"
+      ],
+      "enums": {
+        "action": [
+          "enter_code",
+          "fill",
+          "list",
+          "save_login",
+          "unlock"
+        ],
+        "backend": [
+          "bitwarden",
+          "onepassword"
+        ],
+        "target": [
+          "browser",
+          "preview"
+        ]
+      },
+      "variants": [
+        "eager"
+      ]
+    },
+    "computer_use": {
+      "params": [
+        "action",
+        "amount",
+        "app",
+        "bring_to_front",
+        "button",
+        "capture_after",
+        "code",
+        "coordinate",
+        "delivery_mode",
+        "direction",
+        "element",
+        "from_coordinate",
+        "from_element",
+        "keys",
+        "mode",
+        "modifiers",
+        "pid",
+        "raise_window",
+        "seconds",
+        "steps",
+        "text",
+        "to_coordinate",
+        "to_element",
+        "value",
+        "window_id"
+      ],
+      "enums": {
+        "action": [
+          "capture",
+          "click",
+          "double_click",
+          "drag",
+          "focus_app",
+          "key",
+          "list_apps",
+          "list_windows",
+          "middle_click",
+          "program",
+          "right_click",
+          "run_steps",
+          "scroll",
+          "set_value",
+          "type",
+          "wait"
+        ],
+        "button": [
+          "left",
+          "middle",
+          "right"
+        ],
+        "delivery_mode": [
+          "background",
+          "foreground"
+        ],
+        "direction": [
+          "down",
+          "left",
+          "right",
+          "up"
+        ],
+        "mode": [
+          "ax",
+          "som",
+          "vision"
+        ],
+        "modifiers": [
+          "alt",
+          "cmd",
+          "ctrl",
+          "fn",
+          "meta",
+          "option",
+          "shift",
+          "super",
+          "win",
+          "windows"
+        ]
+      },
+      "variants": [
+        "eager"
+      ]
+    },
+    "cronjob_manage": {
+      "params": [
+        "action",
+        "attach_to_session",
+        "catch_up",
+        "context_from",
+        "continuity",
+        "deliver",
+        "enabled_toolsets",
+        "failure_deliver",
+        "jitter_seconds",
+        "job_id",
+        "monitor",
+        "name",
+        "no_agent",
+        "paused",
+        "paused_reason",
+        "pinned",
+        "prompt",
+        "repeat",
+        "schedule",
+        "script",
+        "skills",
+        "timezone",
+        "workdir",
+        "wrap_response"
+      ],
+      "enums": {
+        "wrap_response": [
+          "inherit",
+          "off",
+          "on"
+        ]
+      },
+      "variants": [
+        "eager"
+      ]
+    },
+    "delegate_task": {
+      "params": [
+        "tasks",
+        "tasks.context",
+        "tasks.goal",
+        "tasks.images",
+        "tasks.output_schema"
+      ]
+    },
+    "execute_code": {
+      "params": [
+        "code",
+        "reset"
+      ]
+    },
+    "manage_connections": {
+      "params": [
+        "action",
+        "connectors",
+        "connectors.alias",
+        "connectors.args",
+        "connectors.auth",
+        "connectors.command",
+        "connectors.cwd",
+        "connectors.env",
+        "connectors.env_keys",
+        "connectors.headers",
+        "connectors.mcp",
+        "connectors.name",
+        "connectors.to",
+        "connectors.url",
+        "force",
+        "kind",
+        "query",
+        "state"
+      ],
+      "enums": {
+        "action": [
+          "authorize",
+          "connect",
+          "disable",
+          "display",
+          "enable",
+          "install",
+          "reconnect",
+          "remove",
+          "rename",
+          "status"
+        ],
+        "connectors.auth": [
+          "none",
+          "oauth"
+        ],
+        "kind": [
+          "all",
+          "hosted",
+          "mcp"
+        ],
+        "state": [
+          "connected",
+          "disabled",
+          "error",
+          "needs_auth",
+          "not_connected"
+        ]
+      }
+    },
+    "memory": {
+      "params": [
+        "operations",
+        "operations.action",
+        "operations.content",
+        "operations.old_text",
+        "target"
+      ],
+      "enums": {
+        "operations.action": [
+          "add",
+          "patch",
+          "remove"
+        ],
+        "target": [
+          "memory",
+          "user"
+        ]
+      }
+    },
+    "patch": {
+      "params": [
+        "new_string",
+        "old_string",
+        "path",
+        "replace_all"
+      ]
+    },
+    "process_manage": {
+      "params": [
+        "acknowledge",
+        "action",
+        "data",
+        "limit",
+        "offset",
+        "session_id",
+        "timeout"
+      ],
+      "enums": {
+        "action": [
+          "close",
+          "handoff",
+          "kill",
+          "list",
+          "log",
+          "poll",
+          "submit",
+          "wait",
+          "write"
+        ]
+      },
+      "variants": [
+        "eager"
+      ]
+    },
+    "read_file": {
+      "params": [
+        "limit",
+        "offset",
+        "path"
+      ]
+    },
+    "search_files": {
+      "params": [
+        "context",
+        "file_glob",
+        "limit",
+        "offset",
+        "order",
+        "output_mode",
+        "path",
+        "pattern",
+        "target"
+      ],
+      "enums": {
+        "order": [
+          "discovery",
+          "modified"
+        ],
+        "output_mode": [
+          "content",
+          "count",
+          "files_only"
+        ],
+        "target": [
+          "content",
+          "files"
+        ]
+      }
+    },
+    "session_search": {
+      "params": [
+        "after",
+        "around_message_id",
+        "before",
+        "detail",
+        "exclude_session_ids",
+        "limit",
+        "profile",
+        "query",
+        "role_filter",
+        "session_id",
+        "sort",
+        "window"
+      ],
+      "enums": {
+        "detail": [
+          "adaptive",
+          "full"
+        ],
+        "sort": [
+          "newest",
+          "oldest"
+        ]
+      },
+      "variants": [
+        "eager"
+      ]
+    },
+    "skill_manage": {
+      "params": [
+        "operations",
+        "operations.absorbed_into",
+        "operations.action",
+        "operations.category",
+        "operations.content",
+        "operations.file_content",
+        "operations.file_path",
+        "operations.name",
+        "operations.new_string",
+        "operations.old_string",
+        "operations.replace_all"
+      ],
+      "enums": {
+        "operations.action": [
+          "create",
+          "delete",
+          "patch",
+          "remove_file",
+          "write_file"
+        ]
+      }
+    },
+    "skill_view": {
+      "params": [
+        "file_path",
+        "name"
+      ]
+    },
+    "skills_list": {
+      "params": [
+        "category"
+      ]
+    },
+    "terminal": {
+      "params": [
+        "background",
+        "command",
+        "heartbeat",
+        "notify",
+        "persist_on_release",
+        "pty",
+        "timeout",
+        "workdir"
+      ]
+    },
+    "text_to_speech": {
+      "params": [
+        "instructions",
+        "output_path",
+        "speed",
+        "text"
+      ],
+      "variants": [
+        "eager"
+      ]
+    },
+    "todo_list": {
+      "params": [
+        "merge",
+        "todos",
+        "todos.content",
+        "todos.id",
+        "todos.parent",
+        "todos.status"
+      ],
+      "enums": {
+        "todos.status": [
+          "cancelled",
+          "completed",
+          "in_progress",
+          "pending"
+        ]
+      },
+      "variants": [
+        "eager"
+      ]
+    },
+    "tool_call": {
+      "params": [
+        "calls",
+        "calls.arguments",
+        "calls.name"
+      ]
+    },
+    "tool_describe": {
+      "params": [
+        "names"
+      ]
+    },
+    "tool_search": {
+      "params": [
+        "limit",
+        "queries"
+      ]
+    },
+    "vision_analyze": {
+      "params": [
+        "image_url",
+        "question",
+        "region"
+      ]
+    },
+    "web_extract": {
+      "params": [
+        "char_limit",
+        "urls"
+      ]
+    },
+    "web_search": {
+      "params": [
+        "limit",
+        "query"
+      ]
+    },
+    "write_file": {
+      "params": [
+        "content",
+        "path"
+      ]
+    }
+  },
+  "variantSchemas": {}
+}

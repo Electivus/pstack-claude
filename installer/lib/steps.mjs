@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 
 import { which } from "./detect.mjs";
 import { entryExists, stagePlugin, withoutNodeModules } from "./bundle.mjs";
+import { syncSkills } from "./sync-skills.mjs";
 
 export function describeStep(step) {
   switch (step.kind) {
@@ -23,6 +24,8 @@ export function describeStep(step) {
       return `stage: ${step.from} -> ${step.to}${step.exclude?.length ? ` (without ${step.exclude.join(", ")})` : ""}${step.warning ? `\n    warning: ${step.warning}` : ""}`;
     case "link-skills":
       return `link each skill under ${step.from} into ${step.to}`;
+    case "sync-skills":
+      return `copy each skill under ${step.from} into ${step.to}, keeping those changed there`;
     case "manual":
       return ["in your agent session:", ...step.lines.map((l) => `    ${l}`)].join("\n");
   }
@@ -82,6 +85,19 @@ const EXECUTORS = {
   stage: (step) => {
     const warnings = stagePlugin(step.from, step.to, { exclude: step.exclude, add: step.add });
     return warnings.length ? { ok: true, detail: warnings.join("\n  ") } : { ok: true };
+  },
+  "sync-skills": (step) => {
+    const { written, kept, taken, removed, warnings } = syncSkills(step.from, step.to);
+    return {
+      ok: true,
+      skipped: !written.length && !removed.length,
+      detail: [
+        `${written.length} installed or updated${removed.length ? `, ${removed.length} removed` : ""}`,
+        ...(kept.length ? [`kept your changed ${kept.join(", ")}. To take the new version of one, delete its folder and run again.`] : []),
+        ...(taken.length ? [`left out ${taken.join(", ")}: another skill there has that name`] : []),
+        ...warnings,
+      ].join("\n  "),
+    };
   },
   "link-skills": (step, ctx) => {
     mkdirSync(step.to, { recursive: true });

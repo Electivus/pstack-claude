@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { withoutNodeModules } from "../installer/lib/bundle.mjs";
 import { which } from "../installer/lib/detect.mjs";
 import { execute } from "../installer/lib/steps.mjs";
-import { HARNESSES } from "../installer/lib/harnesses.mjs";
+import { HARNESSES, resolveHermesHome } from "../installer/lib/harnesses.mjs";
 import { validateSkillsTree } from "../tools/validate-skills.mjs";
 import { scratch } from "./scratch.mjs";
 
@@ -68,7 +68,7 @@ const sections = readmeCommands();
 const ctx = { home: "/home/u", env: {}, platform: "linux", pluginDir: PLUGIN_DIR };
 
 describe("registry matches the README recipes", () => {
-  const withBin = HARNESSES.filter((h) => h.bin && !["minimax", "kimi", "vibe", "agy", "freehand"].includes(h.id));
+  const withBin = HARNESSES.filter((h) => h.bin && !["minimax", "kimi", "vibe", "agy", "freehand", "hermes"].includes(h.id));
   for (const harness of withBin) {
     test(`${harness.id} runs the README commands`, () => {
       // Claude Code's README uses the in-session /plugin form of the same commands.
@@ -156,6 +156,37 @@ describe("registry matches the README recipes", () => {
     ]);
   });
 
+  test("Hermes gets editable skill copies and the routing plugin, and its README delegates to open-pstack", () => {
+    const hermes = HARNESSES.find((h) => h.id === "hermes");
+    expect(sections["Hermes Agent"]).toContain("npx open-pstack --only hermes");
+    expect(sections["Hermes Agent"]).toContain("node installer/bin/open-pstack.mjs --only hermes");
+    expect(hermes.steps(ctx)).toEqual([
+      { kind: "sync-skills", from: join(PLUGIN_DIR, "skills"), to: join("/home/u", ".hermes", "skills", "pstack") },
+      { kind: "stage", from: join(PLUGIN_DIR, "hermes"), to: join("/home/u", ".hermes", "plugins", "pstack") },
+      { kind: "run", argv: ["hermes", "plugins", "enable", "pstack"] },
+    ]);
+  });
+
+  test("Hermes installs into the profile a bare hermes command runs in", () => {
+    const home = scratch("open-pstack-hermes-");
+    const at = (env = {}, platform = "linux") => resolveHermesHome({ home, env, platform });
+    const root = join(home, ".hermes");
+    expect(at()).toBe(root);
+    expect(at({ HERMES_HOME: "~/elsewhere" })).toBe(join(home, "elsewhere"));
+    expect(at({}, "win32")).toBe(join(home, "AppData", "Local", "hermes"));
+    expect(at({ LOCALAPPDATA: join(home, "local") }, "win32")).toBe(join(home, "local", "hermes"));
+
+    mkdirSync(join(root, "profiles", "work"), { recursive: true });
+    writeFileSync(join(root, "active_profile"), "work\n");
+    expect(at()).toBe(join(root, "profiles", "work"));
+    expect(at({ HERMES_HOME: root })).toBe(join(root, "profiles", "work"));
+    expect(at({ HERMES_HOME: join(root, "profiles", "other") })).toBe(join(root, "profiles", "other"));
+    for (const name of ["default", "deleted", ""]) {
+      writeFileSync(join(root, "active_profile"), name);
+      expect(at()).toBe(root);
+    }
+  });
+
   test("skills links each skill dir into ~/.agents/skills", () => {
     expect(readme).toContain("mkdir -p ~/.agents/skills");
     const skills = HARNESSES.find((h) => h.id === "skills");
@@ -221,7 +252,7 @@ function writeStubs(root, bin, log, exitCodes) {
       `process.exit(Number(code));\n`,
   );
   const node = nodePath();
-  for (const name of ["claude", "codex", "pi", "copilot", "muse", "omp", "kimi", "grok", "mcode", "opencode", "agy", "vibe", "freehand"]) {
+  for (const name of ["claude", "codex", "pi", "copilot", "muse", "omp", "kimi", "grok", "mcode", "opencode", "agy", "vibe", "freehand", "hermes"]) {
     const code = exitCodes[name] ?? 0;
     if (onWindows) {
       const forward = name === "muse" ? `"%~1" "%~2" "%~3"` : "%*";
@@ -283,6 +314,7 @@ describe("open-pstack CLI", () => {
       "grok plugin enable pstack",
       `opencode plugin add github:${repo}#main`,
       `agy plugin install ${s.staged}-agy`,
+      "hermes plugins enable pstack",
     ]);
     expect(r.out).toContain("kimi");
     expect(existsSync(join(s.staged, ".claude-plugin", "plugin.json"))).toBe(true);
@@ -295,6 +327,9 @@ describe("open-pstack CLI", () => {
     expect(realpathSync(join(s.home, ".freehand", "skills", "poteto-mode"))).toBe(
       realpathSync(join(s.staged, "skills", "poteto-mode")),
     );
+    const hermes = onWindows ? join(s.home, "AppData", "Local", "hermes") : join(s.home, ".hermes");
+    expect(readdirSync(join(hermes, "plugins", "pstack")).sort()).toEqual(["__init__.py", "plugin.yaml", "routing.md"]);
+    expect(existsSync(join(hermes, "skills", "pstack", "poteto-mode", "SKILL.md"))).toBe(true);
     expect(existsSync(join(`${s.staged}-agy`, "agents"))).toBe(false);
     expect(existsSync(join(`${s.staged}-agy`, ".antigravity-plugin", "plugin.json"))).toBe(true);
     expect(existsSync(join(`${s.staged}-agy`, "hooks.json"))).toBe(true);

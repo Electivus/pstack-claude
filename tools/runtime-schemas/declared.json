@@ -150,6 +150,20 @@
       "tokens": ["cancel"],
       "phrase": "Use `cancel` only if the session exposes it (requires experimental full Code Mode); follow the stop rules below either way",
       "why": "OpenCode 2.4.6's default probed variant does not expose cancel; only this guarded wording pointing to the stop rules is excepted"
+    },
+    {
+      "runtime": "hermes",
+      "tool": "delegate_task",
+      "tokens": ["action: \"steer\"", "action: \"continue\"", "subagent_id", "message", "action: \"list\"", "action: \"stop\""],
+      "phrase": "Interactive sessions only.",
+      "why": "the probe runs hermes chat -q, whose delegate_task takes only tasks; an interactive hermes chat 1.1.1 on a stub model sent these fields and action values"
+    },
+    {
+      "runtime": "hermes",
+      "tool": null,
+      "tokens": ["clarify"],
+      "phrase": "One-shot runs and subagents do not have it",
+      "why": "the probe runs hermes chat -q, which leaves clarify out; an interactive hermes chat 1.1.1 on a stub model sent it"
     }
   ]
 }

@@ -15,6 +15,7 @@ import copilot from "./harnesses/copilot.mjs";
 import dsh from "./harnesses/dsh.mjs";
 import freehand from "./harnesses/freehand.mjs";
 import grok from "./harnesses/grok.mjs";
+import hermes from "./harnesses/hermes.mjs";
 import kimi from "./harnesses/kimi.mjs";
 import minimax from "./harnesses/minimax.mjs";
 import muse from "./harnesses/muse.mjs";
@@ -24,7 +25,7 @@ import pi from "./harnesses/pi.mjs";
 import vibe from "./harnesses/vibe.mjs";
 import { registryFaults as checkRegistry } from "./harnesses/obligations.mjs";
 
-export const RUNTIMES = [codex, pi, copilot, muse, minimax, agy, omp, kimi, grok, dsh, opencode, vibe, freehand].map((runtime) => ({
+export const RUNTIMES = [codex, pi, copilot, muse, minimax, agy, omp, kimi, grok, dsh, opencode, vibe, freehand, hermes].map((runtime) => ({
   ...runtime,
   ...runtime.configureInstall?.(harnessById(runtime.install), runtime.install),
   tools: `${SKILLS}/poteto-mode/references/${runtime.mapping}`,

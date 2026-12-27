@@ -17,6 +17,8 @@ On DeepSeek Harness, read the [platform mapping](../poteto-mode/references/dsh-t
 
 On Vibe, read the [platform mapping](../poteto-mode/references/vibe-tools.md), including its per-skill notes, before following this skill.
 
+On Hermes Agent, read the [platform mapping](../poteto-mode/references/hermes-tools.md), including its per-skill notes, before following this skill.
+
 ## Start
 
 Open a todolist with one entry per phase before launching anything.

@@ -5,13 +5,13 @@
 // and enum values, both across the probe and per variant when they differ. tools/runtime-schemas.mjs
 // checks the mapping files against these snapshots.
 //
-//   node tools/runtime-schema-probe.mjs <grok|codex|agy|freehand|opencode> <binary> > /tmp/<id>.json && mv /tmp/<id>.json tools/runtime-schemas/<id>.json
+//   node tools/runtime-schema-probe.mjs <grok|codex|agy|freehand|opencode|hermes> <binary> > /tmp/<id>.json && mv /tmp/<id>.json tools/runtime-schemas/<id>.json
 //
 // The stub answers each request with "DONE", so no model call is made and no
 // account is needed. It imports only node: built-ins, so it runs as-is inside
 // a container, which is where the Antigravity probe runs (CONTRIBUTING.md).
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -90,6 +90,31 @@ const PROBES = {
           "--api-base", `http://127.0.0.1:${port}/v1`, "--api-key-env", "PSTACK_PROBE_KEY",
         ],
         env: { FREEHAND_HOME: join(root, "freehand-home"), PSTACK_PROBE_KEY: "dummy" },
+      };
+    },
+  },
+  hermes: {
+    runtime: "Hermes Agent",
+    variants: {
+      default: {},
+      // Hermes holds some built-in tools back behind tool_search by default.
+      // This sends every one, and the cron tool a session that can ask gets.
+      eager: { config: "tools:\n  tool_search:\n    defer: []\n", env: { HERMES_EXEC_ASK: "1" } },
+    },
+    setup({ bin, root, port, variant }) {
+      const hermesHome = join(root, "hermes-home");
+      mkdirSync(hermesHome, { recursive: true });
+      writeFileSync(
+        join(hermesHome, "config.yaml"),
+        `model:\n  default: probe\n  provider: custom\n  base_url: http://127.0.0.1:${port}/v1\n  api_key: dummy\n  context_length: 200000\n` +
+          `security:\n  allow_lazy_installs: false\ngateway:\n  unmanaged_idle_exit_seconds: 5\n${variant.config ?? ""}`,
+      );
+      return {
+        argv: [bin, "chat", "-q", PROMPT],
+        env: { HERMES_HOME: hermesHome, ...variant.env },
+        // The run starts a gateway that outlives it. The gateway removes this
+        // file when it exits, and may never exit if its home goes first.
+        runningFile: join(hermesHome, "gateway.pid"),
       };
     },
   },
@@ -189,7 +214,7 @@ async function runVariant(probe, bin, label, variant) {
     const home = join(root, "home");
     const work = join(root, "work");
     for (const dir of [home, work, join(root, "xdg")]) mkdirSync(dir, { recursive: true });
-    const { argv, env } = probe.setup({ bin, root, port: server.address().port, variant });
+    const { argv, env, runningFile } = probe.setup({ bin, root, port: server.address().port, variant });
     const child = spawn(argv[0], argv.slice(1), {
       cwd: work,
       stdio: ["ignore", "pipe", "pipe"],
@@ -224,7 +249,11 @@ async function runVariant(probe, bin, label, variant) {
       const status = signal ? `signal ${signal}` : `exit ${code}`;
       throw new Error(`${label}: ${status}, ${bodies.length} requests, ${found.length} tools; kept ${root}\n${output.slice(-2000)}`);
     }
-    rmSync(root, { recursive: true, force: true });
+    for (let left = 60; runningFile && existsSync(runningFile); left--) {
+      if (!left) throw new Error(`${label}: ${runningFile} is still there after 60 s; kept ${root}`);
+      await new Promise((next) => setTimeout(next, 1000));
+    }
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     process.stderr.write(`${label}: exit 0, ${bodies.length} requests, ${new Set(found.map((t) => t.name)).size} tools\n`);
     return found;
   } finally {

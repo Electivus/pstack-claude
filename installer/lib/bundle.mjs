@@ -86,7 +86,7 @@ export function stagePlugin(source, dest, { exclude = [], add = [] } = {}) {
 // destination in the same folder. 0.9.173's names carry neither fact, so any
 // run removes them. A directory that cannot be listed or removed gives a
 // warning, not an error, so it never fails an install that worked.
-function removeEarlierScratch(dest) {
+export function removeEarlierScratch(dest) {
   const parent = dirname(dest);
   let names;
   try {
