@@ -23,6 +23,8 @@ On Freehand, read the [platform mapping](../poteto-mode/references/freehand-tool
 
 On Hermes Agent, read the [platform mapping](../poteto-mode/references/hermes-tools.md), including its per-skill notes, before following this skill.
 
+On Claude Code, when `ORCA_TERMINAL_HANDLE` or `ORCA_STRUCTURED_SESSION` is set or the current sheet has an `orca seats:` line, read [Orca setup](references/orca.md) before following this skill. It adds a line for panel members from other providers.
+
 Write the current runtime's per-role model override sheet. Each pstack skill names a default model inline; the override sheet adapts those defaults to the models you actually have access to.
 
 On any runtime other than Claude Code, read [Other runtimes](references/runtimes.md) first. Its table gives the sheet path, how the sheet loads, and how to list models, and your runtime's section says which steps change. The rest of this file describes Claude Code.

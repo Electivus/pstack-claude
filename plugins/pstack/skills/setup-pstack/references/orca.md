@@ -1,0 +1,27 @@
+# Orca setup
+
+In [Orca](https://github.com/stablyai/orca), a Claude Code session can add panel members from other providers. They go on the sheet's `orca seats:` line, which the [Orca seats reference](../../poteto-mode/references/orca-seats.md) defines. The role lines keep naming Claude models, because the `Agent` tool takes no others. This file adds to the steps of the `setup-pstack` skill.
+
+- **Step 2 (load current state).** An `orca seats:` line is a current choice, not a retired role. Outside Orca, copy it into the new sheet unchanged and skip the rest of this file.
+- **Step 3 (map and confirm).** Ask whether `arena` and `interrogate` should add a member from another provider. Offer `antigravity`, and another agent only when the user names it. List the agent's models:
+
+  ```shell
+  node <pstack>/skills/setup-pstack/scripts/check-seats.mjs --list antigravity
+  ```
+
+  Each line reads `<agent> <provider>/<model> (billing: <billing>) efforts: <levels>`. Show the provider and the billing beside every model you offer. Unless the billing is `subscription`, the seat can cost money. Say so, and write it only after the user agrees to that provider by name.
+
+  A seat joins both panels, beside the models on the `arena runners` and `interrogate reviewers` lines. Outside Orca, only those two lines run. For one Claude Opus and one Gemini Neon in Orca:
+
+  ```text
+  interrogate reviewers: opus
+  orca seats: antigravity antigravity/gemini-4-neon high
+  ```
+
+- **Step 6 (write the override sheet).** Put the `orca seats:` line after the role lines, then check the written sheet:
+
+  ```shell
+  node <pstack>/skills/setup-pstack/scripts/check-seats.mjs <sheet>
+  ```
+
+  For each `refused` seat, show the reason and the matches, and ask the user which to write. Never choose a match yourself. When the check exits 2, tell the user that the line is unchecked.
