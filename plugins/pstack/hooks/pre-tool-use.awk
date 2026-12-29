@@ -35,7 +35,7 @@ function under(path, dir,    rel, n, i, seg) {
   return 1
 }
 
-# The plugin's own files: playbooks, references, and scripts.
+# The plugin's own files: references and scripts.
 function view_rule(    path) {
   path = arg("path")
   if (JBAD || path ~ /["\\]/ || control(path)) return

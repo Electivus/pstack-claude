@@ -63,6 +63,49 @@ describe("syncComponent", () => {
     );
   });
 
+  test("a moved upstream file is added, updated, forked and deleted at the port's path, with rules and excludes read at upstream's", () => {
+    const moves = { "books/": "references/book-" };
+    const rules = [parseRule({ pattern: "up", files: "^books/", replacement: "port", rationale: "fixture" }, 0)];
+    const oldUp = tree({ "books/a.md": "up 1\n", "books/b.md": "up\n", "books/c.md": "up\n", "books/skip.md": "up\n", "references/r.md": "up\n" });
+    const newUp = tree({ "books/a.md": "up 2\n", "books/b.md": "up\n", "books/d.md": "up\n", "books/skip.md": "up 2\n", "references/r.md": "up\n" });
+    const local = tree({
+      "references/book-a.md": "port 1\n",
+      "references/book-b.md": "port, edited here\n",
+      "references/book-c.md": "port\n",
+      "references/r.md": "up\n",
+    });
+    const derived = [];
+    const report = sync({
+      oldDir: oldUp,
+      newDir: newUp,
+      localDir: local,
+      rules,
+      moves,
+      exclude: ["books/skip.md"],
+      derive: (rel, text) => (derived.push(rel), text),
+      forks: new Map([["references/book-b.md", {}]]),
+    });
+
+    expect(report.written).toEqual([
+      { kind: "updated", rel: "references/book-a.md" },
+      { kind: "added", rel: "references/book-d.md" },
+    ]);
+    expect(report.deleted).toEqual(["references/book-c.md"]);
+    expect(report.forked).toEqual([{ rel: "references/book-b.md", changed: 2 }]);
+    expect([report.portOnly, report.undeclared, report.stale, report.excluded]).toEqual([[], [], [], 1]);
+    expect(derived.filter((rel) => rel.startsWith("books/"))).toEqual([]);
+    expect(readdirSync(local)).toEqual(["references"]);
+    expect(readdirSync(join(local, "references")).sort()).toEqual(["book-a.md", "book-b.md", "book-d.md", "r.md"]);
+    expect(readFileSync(join(local, "references/book-a.md"), "utf8")).toBe("port 2\n");
+  });
+
+  test("a move onto another upstream file's path fails naming both", () => {
+    const upstream = tree({ "books/a.md": "x\n", "references/book-a.md": "y\n" });
+    expect(() => sync({ oldDir: upstream, newDir: upstream, localDir: tree({}), moves: { "books/": "references/book-" } })).toThrow(
+      "upstream's books/a.md and references/book-a.md both land on references/book-a.md; change moves in tools/upstream.json",
+    );
+  });
+
   test("excluded upstream paths are neither added, updated, deleted, nor scanned", () => {
     const oldUp = tree({
       "skills/a/SKILL.md": "keep\n",

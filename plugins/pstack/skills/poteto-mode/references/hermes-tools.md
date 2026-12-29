@@ -62,7 +62,7 @@ hermes sessions export --format md --lineage logical --redact --session-id "$HER
 | Skill | On Hermes Agent |
 | --- | --- |
 | `arena` | Create each runner's worktree first, then send all runners in one `delegate_task` call. See [Model names](#model-names) for what a panel can vary. |
-| `automate-me` | Mine the user's chats through [session history](#session-history). Write a personal mode under `${HERMES_HOME:-~/.hermes}/skills/` or a project one under `.hermes/skills/`. In place of `plugin-dev:skill-development`, use the frontmatter and checks in [Authoring a skill](../playbooks/authoring-a-skill.md). |
+| `automate-me` | Mine the user's chats through [session history](#session-history). Write a personal mode under `${HERMES_HOME:-~/.hermes}/skills/` or a project one under `.hermes/skills/`. In place of `plugin-dev:skill-development`, use the frontmatter and checks in [Authoring a skill](playbook-authoring-a-skill.md). |
 | `create-formal-verification-skill` | Write `.hermes/skills/<area>/SKILL.md` at the repository root, and tell the user to run `hermes skills trust` there. |
 | `create-verification-skill` | Write `.hermes/skills/verify/SKILL.md` and its feature map under `.hermes/skills/verify/features/` at the repository root, and tell the user to run `hermes skills trust` there. |
 | `interrogate` | Send all reviewers in one `delegate_task` call. See [Model names](#model-names) for what a panel can vary. |

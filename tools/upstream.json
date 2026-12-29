@@ -16,7 +16,10 @@
         "plugin.json",
         "skills/make-bot-ui/",
         "skills/poteto-mode/scripts/worktree-audit.sh"
-      ]
+      ],
+      "moves": {
+        "skills/poteto-mode/playbooks/": "skills/poteto-mode/references/playbook-"
+      }
     },
     "cursor-team-kit": {
       "upstreamPath": "cursor-team-kit/skills",
