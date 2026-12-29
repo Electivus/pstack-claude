@@ -296,7 +296,7 @@ echo "setup models:$tally"
 # too, so this runs as a real install does; a -p session cannot ask, so any
 # read outside the sandbox would show up as a denied permission request.
 sandboxed() {
-  local label="$1" playbook="$2/skills/poteto-mode/playbooks/bug-fix.md" events reply
+  local label="$1" playbook="$2/skills/poteto-mode/references/playbook-bug-fix.md" events reply
   full_sheet "alpha-smoke-1, beta-smoke-2"
   events="$(probe --allow-all-tools --disallow-temp-dir -p 'Answer from your pstack instructions. Reply with two lines. Line 1: "ARENA:" followed by the models the pstack arena runners role uses for me. Line 2: the first line of '"$playbook"', read with the view tool.')"
   reply="$(cat "$root/last-reply.txt")"

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { invokedDirectly } from "./shared/script-lib.mjs";
 
-const BUNDLED = resolve(dirname(fileURLToPath(import.meta.url)), "../playbooks");
+const BUNDLED = resolve(dirname(fileURLToPath(import.meta.url)), "../references");
 const CHANGE = /^ {0,3}(?:[-*]|\d+\.)\s+\*\*(?:After|Before|Replace|In)\*\*\s+"([^"]+)"/;
 const CHANGE_VERB = /^ {0,3}(?:[-*]|\d+\.)\s+\*\*(?:After|Before|Replace|In)\*\*/;
 const flat = (text) => text.replace(/\s+/g, " ");
@@ -113,7 +113,7 @@ export function checkPlaybooks(root, bundled = BUNDLED) {
     if (!yamlScalar(when)) problems.push(`${path}: its frontmatter needs a "when:" line`);
     const bases = baseNames(front)
       .map((stem) => {
-        const file = join(bundled, `${stem}.md`);
+        const file = join(bundled, `playbook-${stem}.md`);
         const known = !/[\\/]/.test(stem) && existsSync(file);
         return { stem, steps: known ? bundledSteps(readFileSync(file, "utf8")) : null };
       });

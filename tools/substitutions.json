@@ -483,6 +483,29 @@
       "pattern": "a `/visualize` chart for numbers",
       "replacement": "a chart rendered from the data for numbers",
       "rationale": "/visualize is a Cursor command with no Claude Code equivalent"
+    },
+    {
+      "pattern": "poteto-mode/playbooks/",
+      "replacement": "poteto-mode/references/playbook-",
+      "rationale": "the port keeps each playbook as references/playbook-<title>.md, inside a folder the Agent Skills format names, so runtimes that list a skill's references show it; moves in tools/upstream.json places the files"
+    },
+    {
+      "regex": "(?<![\\w./~-])playbooks/(?=[a-z<])",
+      "files": "^skills/poteto-mode/",
+      "replacement": "references/playbook-",
+      "rationale": "the same move, for a path written from poteto-mode's own folder; the lookbehind leaves ../playbooks/ and .agents/playbooks/ alone"
+    },
+    {
+      "pattern": "../playbooks/",
+      "files": "^skills/poteto-mode/references/",
+      "replacement": "playbook-",
+      "rationale": "the same move, for a path from a poteto-mode reference, which now sits beside the playbooks"
+    },
+    {
+      "pattern": "../references/",
+      "files": "^skills/poteto-mode/playbooks/",
+      "replacement": "",
+      "rationale": "the same move, for a path from a playbook, which now sits beside the references"
     }
   ],
   "denylist": [

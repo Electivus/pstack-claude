@@ -8,8 +8,9 @@
 // existing full clone; CI fetches one and sets it. A pinned or target commit
 // missing from that clone is fetched from the remote by its SHA.
 //
-// Reads tools/upstream.json (remote, per-component pin, and the `exclude`
-// list of upstream paths the port deliberately does not carry) and
+// Reads tools/upstream.json (remote, per-component pin, the `exclude` list of
+// upstream paths the port deliberately does not carry, and the `moves` map of
+// upstream path prefixes the port keeps elsewhere) and
 // tools/substitutions.json (mechanical Cursor->Claude rewrites plus a denylist
 // of Cursor-isms that need a human sentence, not a token swap), and
 // tools/forks.json (each path the port forks on purpose). Each upstream
@@ -175,8 +176,8 @@ export function parseSubstitutions(doc) {
 
 // tools/upstream.json names the remote and each component pin. Parse fails
 // naming the document or field when the root, components map, or a component
-// entry is missing or not an object, so a typo cannot throw a bare TypeError
-// mid-load.
+// entry is missing or not an object, or a component's `moves` is not a map of
+// path prefixes, so a typo cannot throw a bare TypeError mid-load.
 export function parseUpstream(doc) {
   if (!isObject(doc)) {
     throw new Error("upstream.json: must be an object");
@@ -187,6 +188,10 @@ export function parseUpstream(doc) {
   for (const [name, spec] of Object.entries(doc.components)) {
     if (!isObject(spec)) {
       throw new Error(`upstream.json: component "${name}" must be an object`);
+    }
+    const { moves = {} } = spec;
+    if (!isObject(moves) || Object.entries(moves).some(([from, to]) => !from || typeof to !== "string" || !to)) {
+      throw new Error(`upstream.json: component "${name}" moves must map upstream path prefixes to port path prefixes`);
     }
   }
   return doc;
@@ -345,6 +350,14 @@ export function isExcluded(rel, exclude) {
   });
 }
 
+// Where the port keeps an upstream file, both relative to the component root.
+// `moves` (upstream.json) maps an upstream path prefix to the port's prefix, and
+// the first that matches applies.
+export function portPath(rel, moves = {}) {
+  const move = Object.entries(moves).find(([from]) => rel.startsWith(from));
+  return move ? move[1] + rel.slice(move[0].length) : rel;
+}
+
 const gitMode = (mode) => (mode & 0o100 ? 0o755 : 0o644);
 
 const lazyFile = (mode, load) => {
@@ -440,8 +453,10 @@ const stopsIn = (report, atPin) =>
 
 // Compare old-upstream vs new-upstream vs local for one component tree.
 // `derive(rel, text)` turns substituted upstream text into the port's form;
-// the default is identity. `forks`, from parseForks, adds the registry check:
-// an undeclared fork lands in `undeclared` and blocks every write, and an entry
+// the default is identity. `moves` places upstream files at the port's paths:
+// the report, `derive` and `forks` use the port path, while `exclude` and a
+// rule's `files` match the upstream path. `forks`, from parseForks, adds the
+// registry check: an undeclared fork lands in `undeclared` and blocks every write, and an entry
 // whose path is not forked lands in `stale`. A stale entry blocks every write
 // only when `atPin`: at a new SHA it is a fork upstream just absorbed, so the
 // sync goes ahead. `lookUp` is the one question whose answer depends on how
@@ -454,6 +469,7 @@ export function syncComponent({
   rules,
   denylist = [],
   exclude = [],
+  moves = {},
   carriedElsewhere = [],
   derive = (_, t) => t,
   forks = null,
@@ -476,21 +492,33 @@ export function syncComponent({
     counts: new Map(),
     hits: [],
   };
-  const portForm = (rel, raw) => {
+  const portForm = (rel, source, raw) => {
     if (isBinary(rel, raw)) return { bytes: raw, counts: new Map(), binary: true };
-    const sub = applySubstitutions(raw.toString("utf8"), rules, rel);
+    const sub = applySubstitutions(raw.toString("utf8"), rules, source);
     return { bytes: Buffer.from(derive(rel, sub.text)), counts: sub.counts };
   };
   const listed = (dir) => new Set(walk(dir).map((file) => repoRelative(dir, file)));
-  const [oldPaths, newPaths, localPaths] = [listed(oldDir), listed(newDir), listed(localDir)];
+  // Each upstream file's own path, by the path the port keeps it at.
+  const placed = (dir) => {
+    const paths = new Map();
+    for (const source of listed(dir)) {
+      const rel = portPath(source, moves);
+      if (paths.has(rel)) throw new Error(`upstream's ${paths.get(rel)} and ${source} both land on ${rel}; change moves in tools/upstream.json`);
+      paths.set(rel, source);
+    }
+    return paths;
+  };
+  const [oldPaths, newPaths, localPaths] = [placed(oldDir), placed(newDir), listed(localDir)];
+  const excluded = (rel) => isExcluded(newPaths.get(rel) ?? oldPaths.get(rel) ?? rel, exclude);
   const upstream = (dir, paths, rel) => {
-    if (!paths.has(rel)) return null;
-    const file = join(dir, rel);
+    const source = paths.get(rel);
+    if (!source) return null;
+    const file = join(dir, source);
     const stat = lstatSync(file);
     // Following a link would copy whatever it points at, even outside the
     // clone, into the port.
     if (stat.isSymbolicLink()) return { symlink: true };
-    return lazyFile(gitMode(stat.mode), () => portForm(rel, readFileSync(file)));
+    return lazyFile(gitMode(stat.mode), () => portForm(rel, source, readFileSync(file)));
   };
   const portCopy = (rel) => {
     // The walk decides what exists. Where the filesystem folds case it answers
@@ -510,10 +538,10 @@ export function syncComponent({
   // A port link where upstream has a directory is reported at the link, and
   // nothing under it is read or written, since each write would land in its target.
   const dirsAbove = (rel) => rel.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"));
-  const upstreamDirs = new Set([...oldPaths, ...newPaths].filter((rel) => !isExcluded(rel, exclude)).flatMap(dirsAbove));
+  const upstreamDirs = new Set([...oldPaths.keys(), ...newPaths.keys()].filter((rel) => !excluded(rel)).flatMap(dirsAbove));
   const isLink = (rel) => localPaths.has(rel) && lstatSync(join(localDir, rel)).isSymbolicLink();
   const outcomeOf = (rel) => {
-    if (isExcluded(rel, exclude)) return newPaths.has(rel) ? { kind: "excluded" } : null;
+    if (excluded(rel)) return newPaths.has(rel) ? { kind: "excluded" } : null;
     if (dirsAbove(rel).some(isLink)) return null;
     if (!oldPaths.has(rel) && !newPaths.has(rel)) {
       if (upstreamDirs.has(rel) && isLink(rel)) return { kind: "symlink" };
@@ -525,7 +553,7 @@ export function syncComponent({
       throw new Error(`${rel}: ${error.message}`, { cause: error });
     }
   };
-  const outcomes = [...new Set([...newPaths, ...oldPaths, ...localPaths])].flatMap((rel) => {
+  const outcomes = [...new Set([...newPaths.keys(), ...oldPaths.keys(), ...localPaths])].flatMap((rel) => {
     const outcome = outcomeOf(rel);
     return outcome ? [{ rel, ...outcome }] : [];
   });
@@ -665,7 +693,7 @@ function pathsOtherComponentsCarry(clone, components, component) {
         .filter(Boolean)
         .map((path) => posix.relative(other.upstreamPath, path))
         .filter((rel) => !isExcluded(rel, other.exclude ?? []))
-        .map((rel) => posix.relative(localPath, posix.join(other.localPath, rel)))
+        .map((rel) => posix.relative(localPath, posix.join(other.localPath, portPath(rel, other.moves))))
         .filter((rel) => !rel.startsWith("../")),
     );
 }
@@ -736,6 +764,7 @@ function main() {
       rules: substitutions,
       denylist,
       exclude: spec.exclude ?? [],
+      moves: spec.moves,
       carriedElsewhere: pathsOtherComponentsCarry(clone, upstream.components, component),
       derive: (rel, text) => deriveSkill(posix.join(spec.localPath, rel), text, models, leads),
       forks,

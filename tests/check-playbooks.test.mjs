@@ -109,10 +109,10 @@ describe("project playbooks", () => {
     const bundled = join(root, "bundled");
     mkdirSync(bundled);
     writeFileSync(
-      join(bundled, "prose.md"),
+      join(bundled, "playbook-prose.md"),
       "### Prose\n\n**Worktree.** Work off main. Subagents\ninherit it.\n\n- `## Why`: the problem.\n- `## Scope`: always.\n\nAfter the sections, attach screenshots.\n",
     );
-    writeFileSync(join(bundled, "steps.md"), "### Steps\n\nRead this first.\n\n1. Reproduce it.\n2. Fix it.\n");
+    writeFileSync(join(bundled, "playbook-steps.md"), "### Steps\n\nRead this first.\n\n1. Reproduce it.\n2. Fix it.\n");
     const unanchored = (base, ...quotes) => {
       const changes = quotes.map((quote) => `- **In** "${quote}": check it.\n`).join("");
       writePlaybooks(root, { "sample.md": `---\nextends: ${base}\nwhen: Any change.\n---\n${changes}` });
@@ -132,7 +132,7 @@ describe("project playbooks", () => {
     const root = scratch("pstack-check-playbooks-");
     const bundled = join(root, "bundled");
     mkdirSync(bundled);
-    writeFileSync(join(bundled, `${stem}.md`), base);
+    writeFileSync(join(bundled, `playbook-${stem}.md`), base);
     const anchors = (quote) => {
       writePlaybooks(root, { "sample.md": `---\nextends: ${stem}\nwhen: Any change.\n---\n- **In** "${quote}": check it.\n` });
       return checkPlaybooks(root, bundled);
@@ -145,17 +145,17 @@ describe("project playbooks", () => {
     const root = scratch("pstack-check-playbooks-");
     const bundled = join(root, "bundled");
     mkdirSync(bundled);
-    writeFileSync(join(bundled, "prose.md"), "- Work off main.\n---\n\nAttach screenshots.\n");
+    writeFileSync(join(bundled, "playbook-prose.md"), "- Work off main.\n---\n\nAttach screenshots.\n");
     writePlaybooks(root, { "sample.md": '---\nextends: prose\nwhen: Any change.\n---\n- **In** "Work off main.": check it.\n' });
     expect(checkPlaybooks(root, bundled)).toEqual([]);
   });
 
   // An upstream sync that adds one numbered list to either playbook turns every other line unanchorable.
   test("every prose line of the bundled playbooks without numbered steps anchors a change", () => {
-    const bundled = join(import.meta.dir, "../plugins/pstack/skills/poteto-mode/playbooks");
+    const bundled = join(import.meta.dir, "../plugins/pstack/skills/poteto-mode/references");
     const root = scratch("pstack-check-playbooks-");
     for (const stem of ["opening-a-pr", "babysit"]) {
-      const changes = readFileSync(join(bundled, `${stem}.md`), "utf8")
+      const changes = readFileSync(join(bundled, `playbook-${stem}.md`), "utf8")
         .split("\n")
         .filter((line) => line.trim() && !line.startsWith("#") && !line.includes('"'))
         .map((line) => line.replace(/^ *(?:[-*+]|\d+[.)]) +/, "").trim().split(/\s+/).slice(-4).join(" "))
@@ -264,7 +264,7 @@ describe("project playbooks", () => {
     });
   });
 
-  test("an extends stem that leaves the playbooks directory is not a playbook", () => {
+  test("an extends stem that leaves the references directory is not a playbook", () => {
     const result = run({ "ship.md": "---\nextends: ../SKILL\nwhen: Use it to ship.\n---\n" });
     expect(result).toEqual({
       code: 1,
@@ -272,12 +272,20 @@ describe("project playbooks", () => {
     });
   });
 
+  test("a reference beside the playbooks is not a playbook", () => {
+    const result = run({ "ship.md": "---\nextends: merge-safety\nwhen: Use it to ship.\n---\n" });
+    expect(result).toEqual({
+      code: 1,
+      out: ".agents/playbooks/ship.md: extends `merge-safety`, which this pstack has no playbook for\n",
+    });
+  });
+
   test("an extends stem with either path separator is not a playbook, even where that file exists", () => {
     const root = scratch("pstack-check-playbooks-");
     const bundled = join(root, "bundled");
-    mkdirSync(join(bundled, "sub"), { recursive: true });
-    // On POSIX the second path is a file named `sub\x.md`. On Windows both paths are sub/x.md.
-    for (const file of ["sub/x.md", "sub\\x.md"]) writeFileSync(join(bundled, file), "");
+    mkdirSync(join(bundled, "playbook-sub"), { recursive: true });
+    // On POSIX the second path is a file named `playbook-sub\x.md`. On Windows both paths are playbook-sub/x.md.
+    for (const file of ["playbook-sub/x.md", "playbook-sub\\x.md"]) writeFileSync(join(bundled, file), "");
     mkdirSync(join(root, ".agents/playbooks"), { recursive: true });
     writeFileSync(join(root, ".agents/playbooks/ship.md"), "---\nextends: sub/x, sub\\x\nwhen: Use it to ship.\n---\n");
     expect(checkPlaybooks(root, bundled)).toEqual([

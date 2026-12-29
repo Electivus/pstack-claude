@@ -29,7 +29,7 @@ export const CLAUDE_CODE = {
       when: "a session running `/loop` in dynamic mode",
       answer: "able",
       stated: "a real `/loop` in dynamic mode, which schedules its own wake-up",
-      doc: `${SKILLS}/poteto-mode/playbooks/autopilot-full.md`,
+      doc: `${SKILLS}/poteto-mode/references/playbook-autopilot-full.md`,
     },
   ],
 };

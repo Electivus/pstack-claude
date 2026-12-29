@@ -158,6 +158,26 @@ describe("applySubstitutions", () => {
       "This playbook replaces the bundled **babysit** skill for these requests.",
     ],
     [
+      "skills/no-prose/SKILL.md",
+      "Follow the [Eval playbook](../poteto-mode/playbooks/eval.md).",
+      "Follow the [Eval playbook](../poteto-mode/references/playbook-eval.md).",
+    ],
+    [
+      "skills/poteto-mode/SKILL.md",
+      "Open its steps at `playbooks/<title>.md`, or at `.agents/playbooks/ship.md` in the project.",
+      "Open its steps at `references/playbook-<title>.md`, or at `.agents/playbooks/ship.md` in the project.",
+    ],
+    [
+      "skills/poteto-mode/playbooks/babysit.md",
+      "Judge it per `../references/bugbot-triage.md`, then land it per `playbooks/shipping.md` and [poteto-mode](../SKILL.md).",
+      "Judge it per `bugbot-triage.md`, then land it per `references/playbook-shipping.md` and [poteto-mode](../SKILL.md).",
+    ],
+    [
+      "skills/poteto-mode/references/bugbot-triage.md",
+      "Use this reference when the Babysit playbook (`../playbooks/babysit.md`) handles comments.",
+      "Use this reference when the Babysit playbook (`playbook-babysit.md`) handles comments.",
+    ],
+    [
       "agents/poteto-agent.md",
       "search `~/.cursor/plugins/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose `.cursor-plugin/plugin.json` has the highest `version`.",
       "search `${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose `.claude-plugin/plugin.json` has the highest `version`.",
@@ -277,6 +297,11 @@ describe("parseUpstream", () => {
     expect(() => parseUpstream({ components: { kit: [] } })).toThrow(
       'upstream.json: component "kit" must be an object',
     );
+    for (const moves of [null, [], "a", { "": "b" }, { a: "" }, { a: 1 }]) {
+      expect(() => parseUpstream({ components: { kit: { moves } } })).toThrow(
+        'upstream.json: component "kit" moves must map upstream path prefixes to port path prefixes',
+      );
+    }
     expect(parseUpstream({ components: {} })).toEqual({ components: {} });
     expect(parseUpstream({ remote: "https://example.invalid", components: { kit: { sha: "abc" } } })).toEqual({
       remote: "https://example.invalid",

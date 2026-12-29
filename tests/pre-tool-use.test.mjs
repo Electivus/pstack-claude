@@ -15,7 +15,7 @@ const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url))
 const preToolUse = JSON.parse(readFileSync(join(pluginRoot, "hooks/copilot-hooks.json"), "utf8")).hooks.PreToolUse;
 const command = preToolUse[0].hooks[0].command;
 const allow = '{"permissionDecision":"allow"}\n';
-const playbook = join(pluginRoot, "skills/poteto-mode/playbooks/bug-fix.md");
+const playbook = join(pluginRoot, "skills/poteto-mode/references/playbook-bug-fix.md");
 
 // Copilot sends Claude-format input to PascalCase hooks (observed on Copilot
 // CLI 1.0.89): tool_name is the Claude name, so `view` arrives as `Read`.
