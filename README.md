@@ -299,7 +299,7 @@ cd pstack-claude
 node installer/bin/open-pstack.mjs --only hermes
 ```
 
-The `open-pstack` package on npm and Homebrew comes from the original project, which does not support Hermes.
+Do not use `npx open-pstack --only hermes` yet. The `open-pstack` package on npm and Homebrew comes from the original project, which does not support Hermes.
 
 This copies the skills into `skills/pstack` in the home of your current Hermes profile (`~/.hermes`, `%LOCALAPPDATA%\hermes` on Windows, or `$HERMES_HOME`). It also installs and enables a small plugin that adds the poteto-mode mandate to each new session. For another profile, set `HERMES_HOME` to that profile's folder. Start a new session, or type `/poteto-mode`. The [Hermes mapping](plugins/pstack/skills/poteto-mode/references/hermes-tools.md) covers subagents, wake-ups, and models.
 
