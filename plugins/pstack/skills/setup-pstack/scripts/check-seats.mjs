@@ -9,7 +9,10 @@
 //
 // Usage: check-seats.mjs <sheet>       exits 1 when a seat is refused
 //        check-seats.mjs --list [agent]
-// Exits 2 when it cannot check. Then start no seat.
+//        check-seats.mjs <sheet> --start <agent> [model] [effort]
+// The last form is for orca-start.mjs, which guards any worker start in Orca. It
+// exits 1 unless a plan covers the start or the sheet names it.
+// Exits 2 when it cannot check. Then start nothing.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -46,6 +49,7 @@ function orca(...args) {
 }
 
 const UNKNOWN = "unknown, treat as paid";
+const SUBSCRIPTION = "subscription";
 const PLAN_THEN_CREDITS = "plan quota, then AI credits if the account allows them";
 
 // What serves an agent whose model IDs name no provider, from the agent's own CLI.
@@ -57,7 +61,7 @@ const SIGN_INS = {
     const status = json("claude", ["auth", "status", "--json"]);
     if (!status?.loggedIn) return { provider: "signed-out", billing: UNKNOWN };
     const provider = status.apiProvider === "firstParty" ? status.authMethod : status.apiProvider;
-    return { provider, billing: { "claude.ai": "subscription", api_key: "paid", api_key_helper: "paid" }[provider] ?? UNKNOWN };
+    return { provider, billing: { "claude.ai": SUBSCRIPTION, api_key: "paid", api_key_helper: "paid" }[provider] ?? UNKNOWN };
   },
   antigravity() {
     // `agy usage` reports a quota only for a signed-in account, not for an API key.
@@ -283,25 +287,69 @@ function checkSeat(seat, host, agents) {
   if (!name?.includes("/")) return refusal(`\`${seat}\` names no provider`, offers, name);
   const offer = offers.find((candidate) => candidate.name === name);
   if (!offer) return refusal(`\`${agent}\` does not offer \`${name}\` here`, offers, name);
+  return checkOffer(offer, effort);
+}
+
+function checkOffer(offer, effort) {
+  const { agent, name } = offer;
   if (offer.unidentified) return { reason: `T3 Code does not tell who serves \`${agent} ${name}\`` };
   if (effort && !offer.efforts.includes(effort)) return { reason: `\`${name}\` has no effort \`${effort}\`. Efforts: ${offer.efforts.join(", ") || "none"}` };
   if (offer.spent) return { reason: `\`${agent} ${name}\` is out of quota` };
   return { offer, effort };
 }
 
-const [target, listed] = process.argv.slice(2);
-if (!target || (listed !== undefined && !WORD.test(listed))) fail("usage: check-seats.mjs <sheet> | --list [agent]");
+// What SIGN_INS reports when it cannot tell who serves the agent.
+const NOBODY = ["ANTHROPIC_BASE_URL", "signed-out", "unverified"];
+const onPlan = ({ billing, spent }) => !spent && [SUBSCRIPTION, PLAN_THEN_CREDITS].includes(billing);
+
+// Why a start may not run, or nothing when it may. `named` holds the seats that
+// the sheet names, whose billing the user accepted.
+function startRefusal([agent, model, effort], host, agents, named) {
+  const offers = agents.includes(agent) ? host.offers(agent) : [];
+  // A sign-in on a plan serves every model of its agent, the default one included.
+  if (!model && offers.length && offers.every(onPlan)) return undefined;
+  if (!model) return `\`${agent}\` without --model does not tell who serves the worker. Name the model with --model`;
+  const offer = offers.find(({ id }) => id === model);
+  const { reason } = offer ? checkOffer(offer, effort) : { reason: `\`${agent}\` does not offer \`${model}\` here` };
+  const seat = offer && [agent, offer.name, effort].filter(Boolean).join(" ");
+  const provider = offer?.name.split("/")[0];
+  const known = !NOBODY.includes(provider);
+  if (!reason && (onPlan(offer) || (known && named.includes(seat)))) return undefined;
+  const name = model.slice(model.indexOf("/") + 1);
+  const passing = host.offers().filter((other) => onPlan(other) && other.name.slice(other.name.indexOf("/") + 1).includes(name));
+  const flags = passing.map((other) => `\`${host.start(other, other.efforts.includes(effort) && effort)}\` (${other.name.split("/")[0]}, billing: ${other.billing})`);
+  return [
+    reason ?? `\`${agent}\` runs \`${model}\` on \`${provider}\` (billing: ${offer.billing}), ${known ? "and the sheet does not name it" : "which does not tell who serves it"}`,
+    flags.length ? `Starts with this model that pass: ${flags.join("; ")}` : "No start with this model passes",
+    ...(reason || !known ? [] : [`To allow this one, the user can add \`${seat}\` to the \`orca workers:\` line of the sheet`]),
+  ].join(". ");
+}
+
+const [target, listed, ...start] = process.argv.slice(2);
+const starting = listed === "--start" && start.length > 0;
+if (!target || !(listed === undefined || starting || WORD.test(listed))) fail("usage: check-seats.mjs <sheet> | --list [agent] | <sheet> --start <agent> [model] [effort]");
 const host = currentHost();
 const printSession = ({ provider, billing }) => console.log(`session: Claude members run on ${provider} (billing: ${billing})`);
 
-if (target === "--list") {
+function seatsOn(...names) {
+  const reader = join(dirname(fileURLToPath(import.meta.url)), "read-sheet.sh");
+  const lines = output("sh", [reader, target]).split("\n");
+  return names.flatMap((name) => {
+    const line = lines.findLast((text) => text.startsWith(name));
+    return line?.slice(name.length).split(",").map((seat) => seat.trim().replace(/\s+/g, " ")).filter(Boolean) ?? [];
+  });
+}
+
+if (starting) {
+  const reason = startRefusal(start, host, host.agents(), seatsOn("orca seats:", "orca workers:"));
+  console.log(reason ? `refused: ${reason}` : "ok");
+  process.exitCode = reason ? 1 : 0;
+} else if (target === "--list") {
   const offers = host.offers(listed);
   printSession(host.signIn());
   for (const offer of offers) console.log(`${describe(offer)} efforts: ${offer.efforts.join(", ") || "none"}`);
 } else {
-  const reader = join(dirname(fileURLToPath(import.meta.url)), "read-sheet.sh");
-  const line = output("sh", [reader, target]).split("\n").findLast((text) => text.startsWith(host.line));
-  const seats = line?.slice(host.line.length).split(",").map((seat) => seat.trim()).filter(Boolean) ?? [];
+  const seats = seatsOn(host.line);
   if (!seats.length) fail(`the sheet has no \`${host.line}\` line with a seat`);
   const agents = host.agents();
   printSession(host.signIn());
