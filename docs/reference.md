@@ -110,6 +110,28 @@ In an Orca terminal or chat panel (`ORCA_TERMINAL_HANDLE` or `ORCA_STRUCTURED_SE
 
 Every other agent stays a Claude subagent. Outside Orca, on other runtimes, and with the session hook off, the line has no effect. Pi has its own `pi agent host: orca` line, described under [Agent hosts](#agent-hosts).
 
+### T3 Code seats on Claude Code
+
+If you run Claude Code in [T3 Code](https://github.com/pingdotgg/t3code), a panel can include models from your other T3 Code providers. Run `/pstack:setup-pstack` in a T3 Code thread, or add a line such as `t3 seats: antigravity antigravity/gemini-4-neon high` to the Claude Code sheet. A seat is `<instance> <provider>/<model>`, then optionally an effort. Separate several seats with commas.
+
+The instance is a provider instance ID from T3 Code's **Settings → Providers**. The provider is who serves and bills the model. For example, `claudeAgent claude.ai/<model>` runs on your Claude subscription, and `opencode venice/<model>` runs the same model on a Venice API key. A role line such as `interrogate reviewers: opus` takes no provider. Its models run on the provider instance that the thread itself uses.
+
+Before a panel starts a seat, [`check-seats.mjs`](../plugins/pstack/skills/setup-pstack/scripts/check-seats.mjs) compares it with the snapshot that T3 Code keeps of the instance. It refuses a seat that names no provider, names one that is not there, or is out of quota. It lists what the name matches and never picks one. It reads quotas only for Claude, Codex, and Antigravity. A Claude seat always starts with Fast Mode off, because Fast Mode bills usage credits. To print each model with its provider and billing, run `node <pstack>/skills/setup-pstack/scripts/check-seats.mjs --list` in a T3 Code thread. The first line names the provider of the thread's own Claude models.
+
+| Provider in the seat | Where the check takes it from | Billing it reports |
+| --- | --- | --- |
+| `claude.ai`, `chatgpt` | A Claude or ChatGPT subscription sign-in | `subscription`, or unknown for a Business, Enterprise, or unrecognized plan, which can bill by use |
+| `antigravity` | A Google account sign-in | Plan quota, then AI credits if the account allows them |
+| `api_key` | An API key sign-in | `paid` |
+| A host such as `openrouter.ai` | The instance's custom endpoint | Unknown, treat as paid |
+| The first part of the model ID, such as `venice` | OpenCode, Pi, GitHub Copilot, and other agents whose model IDs name a provider | Unknown, treat as paid |
+| `project_settings` | An API key, key helper, endpoint, or cloud provider in the repository's own Claude settings, which win over every Claude instance | Unknown, and refused as a seat |
+| `custom_endpoint`, `unverified`, `custom` | An endpoint or sign-in that T3 Code does not name, a Claude subscription instance whose launch arguments pass `--settings`, the `default` model of an agent such as Pi, or an endpoint from GitHub Copilot's environment | Unknown, and refused as a seat |
+
+T3 Code sets `T3CODE_THREAD_ID` in its threads. There, the SessionStart hook tells Claude to start role lines only with the `Agent` tool, to give `delegate_task` a provider instance every time, and to ask when you name a model that several providers have. With a `t3 seats:` line, it also names the sheet it read and points to the [T3 Code seats reference](../plugins/pstack/skills/poteto-mode/references/t3-seats.md). Committing the line in a project's `.claude/pstack-models.md` starts seats on the sign-ins of everyone who runs a panel in that project in T3 Code.
+
+`arena` and `interrogate` start one T3 Code child thread per seat, each in its own checkout, alongside the Claude subagents. T3 Code keeps those checkouts until its own worktree cleanup removes them. The check reads T3 Code's internal snapshot files. If a T3 Code update changes them, the check says that it cannot check, and no seat starts. Outside T3 Code, on other runtimes, and with the session hook off, the line has no effect. Pi has its own `pi agent host: t3` line, described under [Agent hosts](#agent-hosts).
+
 ### Shared skills installation
 
 Use this path for Prime Agent, Gemini CLI, DeepSeek Harness, or a skills-only Codex installation. Run `npx open-pstack --only skills`, which links each skill into `~/.agents/skills/` from the copy [open-pstack](#install-with-open-pstack) stages. Or run the script under [Other harnesses](../README.md#other-harnesses) in the README, which clones the repository and links its skills from the clone.
