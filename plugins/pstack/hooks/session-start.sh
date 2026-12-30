@@ -166,10 +166,25 @@ fi
 
 cat "${CLAUDE_PLUGIN_ROOT}/hooks/session-start-context.md"
 
+[ "$runtime" = claude ] || exit 0
+
+has_seats() {
+  printf '%s\n' "$normalized" | grep -q "^$1:[[:space:]]*[^[:space:]]"
+}
+
+# T3 Code sets T3CODE_THREAD_ID in its threads. A T3 Code started from an Orca
+# terminal inherits Orca's variables, so it is checked first.
+if [ -n "${T3CODE_THREAD_ID:-}" ]; then
+  if has_seats 't3 seats'; then
+    printf '\nThis session runs in T3 Code. Use `%s` for every role, including `t3 seats:`, even if CLAUDE.md imports another sheet. Before `arena` or `interrogate` fans out, read `%s`.\n' \
+      "$sheet" "${CLAUDE_PLUGIN_ROOT}/skills/poteto-mode/references/t3-seats.md"
+  else
+    printf '\nThis session runs in T3 Code, which can also run agents from other providers. `/pstack:setup-pstack` adds them to panels with a `t3 seats:` line.\n'
+  fi
+  printf 'Several providers can serve the same model, and one may bill an API key. Role lines name models of this session'\''s own provider, so start those with `Agent`, never `delegate_task`. Always give `delegate_task` a `providerInstanceId`. When the user names a model that more than one provider has, ask which provider. Never take the replacement model that a refusal suggests.\n'
 # Orca sets ORCA_TERMINAL_HANDLE in its terminals and ORCA_STRUCTURED_SESSION in
 # its chat panel. Only there can an Orca worker report back to this session.
-if [ "$runtime" = claude ] && [ -n "${ORCA_TERMINAL_HANDLE:-}${ORCA_STRUCTURED_SESSION:-}" ] &&
-  printf '%s\n' "$normalized" | grep -q '^orca seats:[[:space:]]*[^[:space:]]'; then
+elif [ -n "${ORCA_TERMINAL_HANDLE:-}${ORCA_STRUCTURED_SESSION:-}" ] && has_seats 'orca seats'; then
   printf '\nThis session runs in Orca. Use `%s` for every role, including `orca seats:`, even if CLAUDE.md imports another sheet. Before `arena` or `interrogate` fans out, read `%s`.\n' \
     "$sheet" "${CLAUDE_PLUGIN_ROOT}/skills/poteto-mode/references/orca-seats.md"
   # Claude Code sets sdk-cli for `claude -p`, which Orca cannot wake. The

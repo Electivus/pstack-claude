@@ -709,3 +709,53 @@ describe("Orca seats pointer", () => {
     expect(runHook(runtime, { sheet, env: orcaEnv })).toEqual({ status: 0, out, err: "" });
   });
 });
+
+// A Claude Code session in a T3 Code thread always gets the provider rule after
+// the mandate, and a pointer to the seats reference when its sheet has a
+// `t3 seats:` line. T3 Code sets T3CODE_THREAD_ID in its threads.
+describe("T3 Code seats pointer", () => {
+  const T3 = { T3CODE_THREAD_ID: "thread-1" };
+  const seatsDoc = join(pluginRoot, "skills/poteto-mode/references/t3-seats.md");
+  const rule =
+    "Several providers can serve the same model, and one may bill an API key. Role lines name models of this session's own provider, so start those with `Agent`, never `delegate_task`. Always give `delegate_task` a `providerInstanceId`. When the user names a model that more than one provider has, ask which provider. Never take the replacement model that a refusal suggests.\n";
+  const setup =
+    "\nThis session runs in T3 Code, which can also run agents from other providers. `/pstack:setup-pstack` adds them to panels with a `t3 seats:` line.\n";
+  const added = (options) => {
+    const r = runHook("Claude Code", options);
+    expect({ status: r.status, err: r.err, mandate: r.out.startsWith(mandate) }).toEqual({ status: 0, err: "", mandate: true });
+    return r.out.slice(mandate.length);
+  };
+
+  test.each([
+    ["alone", T3],
+    ["with an Orca terminal's variables", { ...T3, ORCA_TERMINAL_HANDLE: "term-1", ORCA_STRUCTURED_SESSION: "1" }],
+  ])("names the sheet and the reference for a seats line, %s", (_, env) => {
+    const home = scratch("pstack-hook-");
+    const sheet = join(home, ".claude", "pstack-models.md");
+    const text = added({ home, sheet: "orca seats: codex openai/gpt-9\nt3 seats: codex chatgpt/gpt-9\n", env });
+    const paths = [...text.matchAll(/`([^`]*\.md)`/g)].map(([, path]) => join(path));
+    expect(paths).toEqual([sheet, seatsDoc]);
+    expect(existsSync(seatsDoc)).toBe(true);
+    expect(text).toStartWith("\nThis session runs in T3 Code. ");
+    expect(text).toContain("for every role, including `t3 seats:`");
+    expect(text.endsWith(`\n${rule}`)).toBe(true);
+    expect(text).not.toContain("Orca");
+  });
+
+  test.each([
+    ["no sheet", null, T3],
+    ["no seats line", "default effort: high\n", T3],
+    ["no seat on the line", "t3 seats:   \n", T3],
+    ["only Orca seats, with Orca's variables", "orca seats: codex openai/gpt-9\n", { ...T3, ORCA_TERMINAL_HANDLE: "term-1" }],
+  ])("offers setup and still gives the provider rule with %s", (_, sheet, env) => {
+    expect(added({ sheet, env })).toBe(setup + rule);
+  });
+
+  test.each([
+    ["outside T3 Code", "Claude Code", "t3 seats: codex chatgpt/gpt-9\n", {}, mandate],
+    ["on Codex", "Codex", "t3 seats: codex chatgpt/gpt-9\n", T3, mandate],
+    ["with the session hook off", "Claude Code", "t3 seats: codex chatgpt/gpt-9\nsession hook: off\n", T3, ""],
+  ])("adds nothing %s", (_, runtime, sheet, env, out) => {
+    expect(runHook(runtime, { sheet, env })).toEqual({ status: 0, out, err: "" });
+  });
+});
