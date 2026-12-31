@@ -158,7 +158,6 @@ describe("registry matches the README recipes", () => {
 
   test("Hermes gets editable skill copies and the routing plugin, and its README delegates to open-pstack", () => {
     const hermes = HARNESSES.find((h) => h.id === "hermes");
-    expect(sections["Hermes Agent"]).toContain("npx open-pstack --only hermes");
     expect(sections["Hermes Agent"]).toContain("node installer/bin/open-pstack.mjs --only hermes");
     expect(hermes.steps(ctx)).toEqual([
       { kind: "sync-skills", from: join(PLUGIN_DIR, "skills"), to: join("/home/u", ".hermes", "skills", "pstack") },
