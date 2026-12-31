@@ -30,6 +30,7 @@ import { scratch } from "./scratch.mjs";
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const cli = join(repoRoot, "installer/bin/open-pstack.mjs");
 const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
+const install = readme.slice(readme.indexOf("\n## Install"), readme.indexOf("\n### Configure"));
 const PLUGIN_DIR = "<pluginDir>";
 const AGY_PLUGIN_DIR = `${PLUGIN_DIR}-agy`;
 
@@ -50,7 +51,6 @@ const mapPluginPath = (t) => {
 
 // Fenced commands under each harness's <details> in the README Install section.
 function readmeCommands() {
-  const install = readme.slice(readme.indexOf("\n## Install"), readme.indexOf("\n### Configure"));
   const sections = {};
   for (const block of install.split("<details>").slice(1)) {
     const name = block.match(/<summary><strong>(.*?)<\/strong>/)[1];
@@ -194,6 +194,13 @@ describe("registry matches the README recipes", () => {
 
   test("every harness with a binary has a README section", () => {
     for (const h of HARNESSES.filter((h) => h.bin)) expect(sections[h.name]).toBeDefined();
+  });
+
+  // A merge from the original project can bring back the commands that install it instead of this fork.
+  test("no install or update command in the docs gets the original project", () => {
+    const docs = (install + readFileSync(join(repoRoot, "docs/reference.md"), "utf8")).replace("Do not use `npx open-pstack --only hermes`", "");
+    const code = docs.match(/```[\s\S]*?```|`[^`\n]+`/g).join("\n");
+    expect(code.match(/\b(?:npx|add|install|i|clone|check|update|upgrade|exec)\b.*(?:michael-denyer\/pstack-claude|\bopen-pstack\b(?![./]))/g)).toBeNull();
   });
 });
 

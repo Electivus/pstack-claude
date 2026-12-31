@@ -148,11 +148,11 @@ To update links made by `open-pstack`, run `git pull` in the clone, then run `no
 
 The `open-pstack` package on npm and Homebrew comes from the original project and installs that project's version of pstack. This fork's `open-pstack` runs from a clone, with `node installer/bin/open-pstack.mjs`. It runs the README recipe of each harness you pick; see [Install](../README.md#install) for its options. It has no dependencies.
 
-Harnesses that install from a local path get the plugin copy that ships with `open-pstack`, staged at `~/.local/share/open-pstack/pstack`, or at `open-pstack/pstack` under `XDG_DATA_HOME` when that is set. Antigravity stages a copy without `agents/` at `pstack-agy` beside `pstack`. The npm cache and Homebrew's versioned directories change on every upgrade, so a fixed path keeps the shared skills links and harness registrations valid. Each run copies the plugin beside the staged copy and then swaps it in, so a rerun ends in the same state and a failed copy leaves the previous one in place. A run skips skills that already have a link, and a MiniMax Code plugin directory that already exists.
+Harnesses that install from a local path get the plugin copy that ships with `open-pstack`, staged at `~/.local/share/open-pstack/pstack`, or at `open-pstack/pstack` under `XDG_DATA_HOME` when that is set. Antigravity stages a copy without `agents/` at `pstack-agy` beside `pstack`. The fixed path keeps the shared skills links and harness registrations valid if you move or delete the clone. Each run copies the plugin beside the staged copy and then swaps it in, so a rerun ends in the same state and a failed copy leaves the previous one in place. A run skips skills that already have a link, and a MiniMax Code plugin directory that already exists.
 
 The staged copy matches the clone's version, so run `git pull` before rerunning the installer. Rerunning `claude plugin install` reports pstack as already installed and leaves its version unchanged. Update plugins that a harness installed through that harness's own update command.
 
-To uninstall, remove pstack from each harness with its own command. Remove the links in `~/.agents/skills` and each installed Freehand skills directory (`~/.freehand/skills` or `$FREEHAND_HOME/skills`) that point into the staged copy, then delete `~/.local/share/open-pstack` and the clone.
+To uninstall, remove pstack from each harness with its own command. Remove the links in `~/.agents/skills` and each installed Freehand skills directory (`~/.freehand/skills` or `$FREEHAND_HOME/skills`) that point into the staged copy, then delete `~/.local/share/open-pstack`.
 
 ### Install with the skills CLI
 

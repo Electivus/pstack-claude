@@ -17,6 +17,10 @@ This port translates upstream's Cursor skills for Claude Code before installatio
 
 ## Install
 
+If Claude Code or Codex already has the original pstack, remove its marketplace before you install this fork, because both marketplaces are named `pstack-claude`. In Claude Code, the removal also uninstalls the plugin, deletes its saved options, and turns off auto-update for it. Run `claude plugin marketplace remove pstack-claude` for Claude Code, or `codex plugin marketplace remove pstack-claude` for Codex, then follow the install steps below.
+
+Also remove the original from Pi, OpenCode 2, and Grok Build before you install this fork there. They can install the fork without an error and keep both versions, and Pi does not start with both. Run `pi remove git:github.com/michael-denyer/pstack-claude` for Pi, `opencode plugin remove 'github:michael-denyer/pstack-claude#main'` for OpenCode 2, or `grok plugin uninstall pstack` for Grok Build.
+
 ### Any harness: open-pstack from a clone
 
 ```shell
@@ -38,7 +42,7 @@ The `open-pstack` package on npm and Homebrew comes from the original project an
 
 The shared `~/.agents/skills` directory (id `skills`) is never chosen by default, because Codex and OpenCode read it as well as their own plugin and would load each skill twice. Choose it for Gemini CLI, Prime Agent, or DeepSeek Harness.
 
-Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, Hermes Agent, and the shared skills directory install from a local copy of the plugin. `open-pstack` stages the clone's copy at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, run `git pull` in the clone and run `node installer/bin/open-pstack.mjs` there again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
+Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, Hermes Agent, and the shared skills directory install from a local copy of the plugin. `open-pstack` stages the clone's copy at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, run `git pull` in the clone and run `node installer/bin/open-pstack.mjs` there again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Grok Build and MiniMax Code keep the old version, so update them with the steps in their own sections below. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
 
 ### One harness at a time
 
@@ -310,7 +314,7 @@ done
 
 To update, run `git pull` in the clone, then run the `for` loop again to link skills added since the last run. These installs have no routing hook, so ask for `poteto-mode` by name or add a standing instruction to the harness's instruction file. See [shared installation](docs/reference.md#shared-skills-installation) for per-harness notes and uninstalling.
 
-Or, from the same clone: `node installer/bin/open-pstack.mjs --only skills`.
+Or, from the same clone: `node installer/bin/open-pstack.mjs --only skills`. To update that installation, run `git pull` in the clone and the same command again.
 
 </details>
 
