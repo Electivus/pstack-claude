@@ -8,7 +8,8 @@
     "kimi": "tools/runtime-schema-probe.mjs has no Kimi Code CLI probe",
     "dsh": "tools/runtime-schema-probe.mjs has no DeepSeek Harness probe",
     "vibe": "tools/runtime-schema-probe.mjs has no Vibe probe",
-    "pi-roam": "tools/runtime-schema-probe.mjs has no Pi Roam probe"
+    "pi-roam": "tools/runtime-schema-probe.mjs has no Pi Roam probe",
+    "openbot": "tools/runtime-schema-probe.mjs has no OpenBot probe: OpenBot is a desktop app, and gives its tools to a model through each provider's own CLI"
   },
   "variantClaims": [
     {

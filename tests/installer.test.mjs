@@ -163,6 +163,16 @@ describe("registry matches the README recipes", () => {
     ]);
   });
 
+  test("OpenBot prints the README's package command and writes nothing", () => {
+    const openbot = HARNESSES.find((h) => h.id === "openbot");
+    expect(openbot.bin).toBeNull();
+    const steps = openbot.steps(ctx);
+    expect(steps.map((step) => step.kind)).toEqual(["manual"]);
+    const build = sections.OpenBot.filter((line) => line.startsWith("bun "));
+    expect(build).toHaveLength(1);
+    expect(steps[0].lines.filter((line) => line.startsWith("bun "))).toEqual(build);
+  });
+
   test("Hermes installs into the profile a bare hermes command runs in", () => {
     const home = scratch("open-pstack-hermes-");
     const at = (env = {}, platform = "linux") => resolveHermesHome({ home, env, platform });

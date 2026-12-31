@@ -46,6 +46,7 @@ body:
         - Freehand
         - Hermes Agent
         - Pi Roam
+        - OpenBot
         - Another harness
         - More than one, or not specific to a runtime
     validations:

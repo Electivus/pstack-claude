@@ -20,13 +20,14 @@ import kimi from "./harnesses/kimi.mjs";
 import minimax from "./harnesses/minimax.mjs";
 import muse from "./harnesses/muse.mjs";
 import omp from "./harnesses/omp.mjs";
+import openbot from "./harnesses/openbot.mjs";
 import opencode from "./harnesses/opencode.mjs";
 import pi from "./harnesses/pi.mjs";
 import piRoam from "./harnesses/pi-roam.mjs";
 import vibe from "./harnesses/vibe.mjs";
 import { registryFaults as checkRegistry } from "./harnesses/obligations.mjs";
 
-export const RUNTIMES = [codex, pi, copilot, muse, minimax, agy, omp, kimi, grok, dsh, opencode, vibe, freehand, hermes, piRoam].map((runtime) => ({
+export const RUNTIMES = [codex, pi, copilot, muse, minimax, agy, omp, kimi, grok, dsh, opencode, vibe, freehand, hermes, piRoam, openbot].map((runtime) => ({
   ...runtime,
   ...runtime.configureInstall?.(harnessById(runtime.install), runtime.install),
   tools: `${SKILLS}/poteto-mode/references/${runtime.mapping}`,

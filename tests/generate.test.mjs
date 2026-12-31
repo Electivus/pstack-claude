@@ -436,7 +436,7 @@ describe("lead lines", () => {
   });
 
   test("Codex, Copilot, Muse, Antigravity, DSH, OpenCode, Vibe, Freehand, and Hermes Agent stamp noted skill preambles; the other runtimes stamp none", () => {
-    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe", "Freehand", "Hermes Agent", "Pi Roam"]);
+    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe", "Freehand", "Hermes Agent", "Pi Roam", "OpenBot"]);
     expect(codex.preamble).toBe(
       "On Codex, read the [platform mapping](../poteto-mode/references/codex-tools.md), including its per-skill notes, before following this skill.",
     );
@@ -475,7 +475,8 @@ describe("lead lines", () => {
     expect(RUNTIMES.find((r) => r.name === "MiniMax Code").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "OMP").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "Grok Build").preamble).toBeNull();
-    expect([...leads.values()].flat().filter((line) => /(?:pi|minimax)-tools\.md/.test(line))).toEqual([]);
+    expect(RUNTIMES.find((r) => r.name === "OpenBot").preamble).toBeNull();
+    expect([...leads.values()].flat().filter((line) => /(?:pi|minimax|openbot)-tools\.md/.test(line))).toEqual([]);
   });
 
   test("poteto-mode's Platform Adaptation sentence points at every runtime's mapping in RUNTIMES order", () => {
