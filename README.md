@@ -17,26 +17,21 @@ This port translates upstream's Cursor skills for Claude Code before installatio
 
 ## Install
 
-### Any harness: npm or Homebrew
+If Claude Code or Codex already has the original pstack, remove its marketplace before you install this fork, because both marketplaces are named `pstack-claude`. In Claude Code, the removal also uninstalls the plugin, deletes its saved options, and turns off auto-update for it. Run `claude plugin marketplace remove pstack-claude` for Claude Code, or `codex plugin marketplace remove pstack-claude` for Codex, then follow the install steps below.
+
+Also remove the original from Pi, OpenCode 2, and Grok Build before you install this fork there. They can install the fork without an error and keep both versions, and Pi does not start with both. Run `pi remove git:github.com/michael-denyer/pstack-claude` for Pi, `opencode plugin remove 'github:michael-denyer/pstack-claude#main'` for OpenCode 2, or `grok plugin uninstall pstack` for Grok Build.
+
+### Any harness: open-pstack from a clone
 
 ```shell
-npx open-pstack
+git clone https://github.com/Electivus/pstack-claude
+cd pstack-claude
+node installer/bin/open-pstack.mjs
 ```
 
-Or install it once and run it by name:
+The `open-pstack` package on npm and Homebrew comes from the original project and installs that project's version of pstack, not this fork.
 
-```shell
-npm install -g open-pstack
-open-pstack
-```
-
-With Homebrew:
-
-```shell
-brew install michael-denyer/tap/open-pstack
-```
-
-`open-pstack` needs Node 20 or later; Homebrew installs Node for you. It finds the agent harnesses on your `PATH` and shows a picker. Press Enter to install into the ones it found, or choose others by number or id, then confirm the planned steps. It runs the same recipe as each harness's section below.
+`open-pstack` needs Node 20 or later. It finds the agent harnesses on your `PATH` and shows a picker. Press Enter to install into the ones it found, or choose others by number or id, then confirm the planned steps. It runs the same recipe as each harness's section below.
 
 | Option | Effect |
 | --- | --- |
@@ -47,7 +42,7 @@ brew install michael-denyer/tap/open-pstack
 
 The shared `~/.agents/skills` directory (id `skills`) is never chosen by default, because Codex and OpenCode read it as well as their own plugin and would load each skill twice. Choose it for Gemini CLI, Prime Agent, or DeepSeek Harness.
 
-Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, and the shared skills directory install from a local copy of the plugin, so no clone is needed. Hermes Agent needs a clone, as its section below shows. `open-pstack` stages the copy that ships with it at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, upgrade the installer (`npm update -g open-pstack` or `brew upgrade open-pstack`) and run `open-pstack` again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
+Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, Hermes Agent, and the shared skills directory install from a local copy of the plugin. `open-pstack` stages the clone's copy at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, run `git pull` in the clone and run `node installer/bin/open-pstack.mjs` there again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Grok Build and MiniMax Code keep the old version, so update them with the steps in their own sections below. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
 
 ### One harness at a time
 
@@ -57,13 +52,13 @@ Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, and the shared skil
 Run in Claude Code 2.1.292 or later:
 
 ```text
-/plugin marketplace add michael-denyer/pstack-claude
+/plugin marketplace add Electivus/pstack-claude
 /plugin install pstack@pstack-claude
 ```
 
 Claude Code leaves auto-update off for third-party marketplaces, so pstack stays on the version you installed. To turn it on, run `/plugin`, open the **Marketplaces** tab, select `pstack-claude`, and choose **Enable auto-update**. To update once by hand, run `claude plugin update pstack@pstack-claude`.
 
-Or: `npx open-pstack --only claude`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only claude`.
 
 </details>
 
@@ -74,13 +69,13 @@ Or: `npx open-pstack --only claude`.
 Run in your terminal:
 
 ```shell
-codex plugin marketplace add michael-denyer/pstack-claude
+codex plugin marketplace add Electivus/pstack-claude
 codex plugin add pstack@pstack-claude
 ```
 
 Invoke a skill by typing `$` and its name, such as `$poteto-mode` or `$babysit`, then choosing its entry, which inserts `$pstack:<name>`. `/skills` lists every skill.
 
-Or: `npx open-pstack --only codex`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only codex`.
 
 </details>
 
@@ -90,12 +85,12 @@ Or: `npx open-pstack --only codex`.
 Run in your terminal, with Pi 1.5.1 or later:
 
 ```shell
-pi install git:github.com/michael-denyer/pstack-claude
+pi install git:github.com/Electivus/pstack-claude
 ```
 
 The package loads the skills and the pstack Pi extension, which adds the subagent, question, and wake-up tools the skills use, plus `/loop` and the routing instruction. Invoke a skill with `/skill:<name>`.
 
-Or: `npx open-pstack --only pi`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only pi`.
 
 </details>
 
@@ -105,7 +100,7 @@ Or: `npx open-pstack --only pi`.
 Run in your terminal:
 
 ```shell
-copilot plugin marketplace add michael-denyer/pstack-claude
+copilot plugin marketplace add Electivus/pstack-claude
 copilot plugin install pstack@pstack-claude
 ```
 
@@ -113,7 +108,7 @@ This installs pstack for the Copilot CLI and the GitHub Copilot app, which share
 
 The Copilot build is tested on Copilot CLI 1.0.87 through 1.0.92. On those versions the routing hook's context reaches the session alongside other plugins' session-start context. If a later version keeps only one plugin's context, `setup-pstack` offers a [standing instruction](plugins/pstack/skills/setup-pstack/copilot.md#wire-it-in) for `~/.copilot/copilot-instructions.md` instead. On 1.0.92, once the CLI caches its computer-use experiment assignment, `copilot -p` sessions list no plugin skills and a `skill` call returns "Skill not found". Interactive sessions, the hooks, and the agents are unaffected.
 
-Or: `npx open-pstack --only copilot`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only copilot`.
 
 </details>
 
@@ -123,7 +118,7 @@ Or: `npx open-pstack --only copilot`.
 Run in your terminal:
 
 ```shell
-git clone https://github.com/michael-denyer/pstack-claude
+git clone https://github.com/Electivus/pstack-claude
 cd pstack-claude
 muse plugins install ./plugins/pstack
 muse plugins approve pstack
@@ -131,7 +126,7 @@ muse plugins approve pstack
 
 The first command installs the native Muse plugin bundle. The second approves its `SessionStart` hook and agent definitions, which Muse runs only after approval. Start a new session afterwards. Invoke a skill with `/<name>` (for example `/poteto-mode`), which Muse lists for each user-invocable skill.
 
-Or, without a clone: `npx open-pstack --only muse`.
+Or, from the same clone: `node installer/bin/open-pstack.mjs --only muse`.
 
 </details>
 
@@ -141,29 +136,29 @@ Or, without a clone: `npx open-pstack --only muse`.
 Run in your terminal:
 
 ```shell
-omp plugin marketplace add michael-denyer/pstack-claude
+omp plugin marketplace add Electivus/pstack-claude
 omp plugin install --scope user pstack@pstack-claude
 ```
 
 Restart OMP after installing, disabling, or uninstalling pstack. OMP 18.16.0 shares one plugin cache across scopes, so an upgrade or removal can affect other installations; inspect their source and scope before changing them. See [OMP issue 16827](https://github.com/can1357/oh-my-pi/issues/16827).
 
-Or: `npx open-pstack --only omp`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only omp`.
 
 </details>
 
 <details>
 <summary><strong>Kimi Code CLI</strong></summary>
 
-After a release containing `kimi.plugin.json` is published, close other Kimi sessions and install it in a fresh Kimi Code CLI session:
+Kimi installs this repository's latest release, or its default branch when there is no release. Close other Kimi sessions and install it in a fresh Kimi Code CLI session:
 
 ```text
-/plugins install https://github.com/michael-denyer/pstack-claude
+/plugins install https://github.com/Electivus/pstack-claude
 /reload
 ```
 
 To test an unreleased checkout, use `/plugins install /absolute/path/to/pstack-claude` instead, followed by `/reload`; Kimi copies the whole checkout, including Git metadata and local files, so use a clean, reviewed copy. To update, close other Kimi sessions, reinstall from the same source in a fresh session, and run `/reload`. Invoke a skill as `/skill:pstack:poteto-mode`; see the [Kimi mapping](plugins/pstack/skills/poteto-mode/references/kimi-tools.md) for tool guidance.
 
-`open-pstack --only kimi` prints these steps; Kimi installs plugins only from inside a session.
+From a clone of this fork, `node installer/bin/open-pstack.mjs --only kimi` prints these steps; Kimi installs plugins only from inside a session.
 
 </details>
 
@@ -171,7 +166,7 @@ To test an unreleased checkout, use `/plugins install /absolute/path/to/pstack-c
 <summary><strong>Grok Build</strong></summary>
 
 ```shell
-git clone https://github.com/michael-denyer/pstack-claude
+git clone https://github.com/Electivus/pstack-claude
 cd pstack-claude
 grok plugin install "$PWD/plugins/pstack" --trust
 grok plugin enable pstack
@@ -179,7 +174,7 @@ grok plugin enable pstack
 
 Start a new session and use `/poteto-mode` to load the skill explicitly. To update a local install, quit Grok sessions, inspect `grok plugin details pstack` and back up any edits in the installed copy, pull the checkout, run `grok plugin uninstall pstack --keep-data`, and repeat the last two commands. If pstack was disabled, disable it again before restarting. `grok plugin update` does not refresh a local install.
 
-Or, without a clone: `npx open-pstack --only grok`.
+Or, from the same clone: `node installer/bin/open-pstack.mjs --only grok`.
 
 </details>
 
@@ -189,7 +184,7 @@ Or, without a clone: `npx open-pstack --only grok`.
 For a first install, check that `${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/pstack` does not already exist. Then run in your terminal:
 
 ```shell
-git clone https://github.com/michael-denyer/pstack-claude
+git clone https://github.com/Electivus/pstack-claude
 cd pstack-claude
 mkdir -p "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins"
 cp -R plugins/pstack "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/pstack"
@@ -197,7 +192,7 @@ cp -R plugins/pstack "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/pstack"
 
 MiniMax Code loads each directory under `plugins/` in its data directory as a local plugin, and reads pstack through its Claude Code reader with the skills, agents, and routing hook. `mcode plugin list` shows it as `pstack@local`. To update, record its enabled state, quit every `mcode` process, and move `plugins/pstack` to an unused path outside `plugins/`. Run `git pull` and the `cp` line again. Check `mcode plugin list` and restore the previous enabled state if needed.
 
-Or, without a clone: `npx open-pstack --only minimax`.
+Or, from the same clone: `node installer/bin/open-pstack.mjs --only minimax`.
 
 </details>
 
@@ -207,9 +202,9 @@ Or, without a clone: `npx open-pstack --only minimax`.
 Install, check, or update the native Git package:
 
 ```bash
-opencode plugin add 'github:michael-denyer/pstack-claude#main'
-opencode plugin check 'github:michael-denyer/pstack-claude#main'
-opencode plugin update 'github:michael-denyer/pstack-claude#main'
+opencode plugin add 'github:Electivus/pstack-claude#main'
+opencode plugin check 'github:Electivus/pstack-claude#main'
+opencode plugin update 'github:Electivus/pstack-claude#main'
 ```
 
 A commit-pinned reference does not advance. If a check immediately after installation reports no package plugins, wait for the server to load it and check again.
@@ -218,7 +213,7 @@ If you previously installed pstack skills into `~/.agents/skills`, inspect the l
 
 The plugin registers `pstack-` skill IDs, registers the bundled agents as subagents under their Claude Code names, such as `pstack:poteto-agent`, and adds routing in root sessions. If routing is missing, run `opencode api get /api/skill` and check that each `pstack-` path belongs to this plugin. Resolve any conflicting skill before manually invoking that ID. Use `session hook: off` in the OpenCode model sheet to disable routing. To remove the plugin, remove its configured path and restart the service, or use `opencode plugin remove` with the exact Git specifier. OpenCode 1 is unsupported. See the [OpenCode mapping](plugins/pstack/skills/poteto-mode/references/opencode-tools.md).
 
-Or: `npx open-pstack --only opencode`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only opencode`.
 
 For local development, clone the repository, then add the absolute path to `plugins/pstack/opencode` to the existing `plugins` array in `~/.config/opencode/opencode.jsonc`. On Windows, use a path such as `C:/Users/name/pstack-claude/plugins/pstack/opencode`. Restart OpenCode after checkout updates.
 
@@ -227,16 +222,10 @@ For local development, clone the repository, then add the absolute path to `plug
 <details>
 <summary><strong>Antigravity (agy)</strong></summary>
 
-Run in your terminal:
+Run in your terminal, with Node 20 or later:
 
 ```shell
-npx open-pstack --only agy
-```
-
-Or from a local checkout (Node 20+):
-
-```shell
-git clone https://github.com/michael-denyer/pstack-claude
+git clone https://github.com/Electivus/pstack-claude
 cd pstack-claude
 node installer/bin/open-pstack.mjs --only agy
 ```
@@ -248,23 +237,17 @@ This stages a copy of `plugins/pstack` without top-level `agents/` and installs 
 <details>
 <summary><strong>Vibe</strong></summary>
 
-Run in your terminal:
+Run in your terminal, with Node 20 or later:
 
 ```shell
-npx open-pstack --only vibe
-```
-
-Or from a local checkout (Node 20+):
-
-```shell
-git clone https://github.com/michael-denyer/pstack-claude
+git clone https://github.com/Electivus/pstack-claude
 cd pstack-claude
 node installer/bin/open-pstack.mjs --only vibe
 ```
 
 Vibe's native plugin format needs its manifest at the plugin root, so the installer stages the shared tree and overlays `vibe/plugin.json` and `vibe/ai.mistral.vibe/` at the root. The plugin then registers each skill as `pstack:<name>`, adds the poteto-mode mandate at session start, and loads the four bundled agents as subagent configurations. See the [Vibe mapping](plugins/pstack/skills/poteto-mode/references/vibe-tools.md).
 
-Vibe keeps its plugins under `$VIBE_HOME/plugins` when `VIBE_HOME` is set, and under `~/.vibe/plugins` otherwise. Set `VIBE_HOME` to an absolute path or one that starts with `~/`, or with `~\` on Windows. The installer and session-start hook expand a leading `~` and ignore any other relative value, printing a warning when they fall back to `~/.vibe`. To update, rerun `npx open-pstack --only vibe` (or `git pull` and `node installer/bin/open-pstack.mjs --only vibe`), which stages a fresh copy and swaps it in atomically, then run `/reload-plugins` in a session to pick up the change.
+Vibe keeps its plugins under `$VIBE_HOME/plugins` when `VIBE_HOME` is set, and under `~/.vibe/plugins` otherwise. Set `VIBE_HOME` to an absolute path or one that starts with `~/`, or with `~\` on Windows. The installer and session-start hook expand a leading `~` and ignore any other relative value, printing a warning when they fall back to `~/.vibe`. To update, run `git pull` and `node installer/bin/open-pstack.mjs --only vibe` in the clone, which stages a fresh copy and swaps it in atomically, then run `/reload-plugins` in a session to pick up the change.
 
 </details>
 
@@ -272,15 +255,11 @@ Vibe keeps its plugins under `$VIBE_HOME/plugins` when `VIBE_HOME` is set, and u
 <details>
 <summary><strong>Freehand</strong></summary>
 
-With [Freehand](https://github.com/microsoft/FreeHand#install) on your PATH, run:
+With [Freehand](https://github.com/microsoft/FreeHand#install) on your PATH and Node 20 or later, run:
 
 ```shell
-npx open-pstack --only freehand
-```
-
-Or from a local checkout (Node 20+):
-
-```shell
+git clone https://github.com/Electivus/pstack-claude
+cd pstack-claude
 node installer/bin/open-pstack.mjs --only freehand
 ```
 
@@ -313,7 +292,7 @@ The skills are ordinary Hermes skills, so you can edit them, and Hermes's own ba
 
 Use the [shared skills installation](#other-harnesses) below to link each pstack skill directory into `~/.agents/skills/`, which DSH discovers by default. Ask for `poteto-mode` by name and use the [DSH mapping](plugins/pstack/skills/poteto-mode/references/dsh-tools.md), regardless of the model provider. This skills-only installation adds no native DSH bundle, Pi extension, routing hook, or role sheet.
 
-Or, without a clone: `npx open-pstack --only skills`.
+Or, from a clone of this fork: `node installer/bin/open-pstack.mjs --only skills`.
 
 </details>
 
@@ -324,7 +303,7 @@ Or, without a clone: `npx open-pstack --only skills`.
 Gemini CLI, Prime Agent, DeepSeek Harness skills-only installs, and skills-only Codex installs read skills from `~/.agents/skills/`. Run in your terminal:
 
 ```shell
-git clone https://github.com/michael-denyer/pstack-claude
+git clone https://github.com/Electivus/pstack-claude
 cd pstack-claude
 mkdir -p ~/.agents/skills
 for s in plugins/pstack/skills/*/; do
@@ -335,7 +314,7 @@ done
 
 To update, run `git pull` in the clone, then run the `for` loop again to link skills added since the last run. These installs have no routing hook, so ask for `poteto-mode` by name or add a standing instruction to the harness's instruction file. See [shared installation](docs/reference.md#shared-skills-installation) for per-harness notes and uninstalling.
 
-Or, without a clone: `npx open-pstack --only skills`.
+Or, from the same clone: `node installer/bin/open-pstack.mjs --only skills`. To update that installation, run `git pull` in the clone and the same command again.
 
 </details>
 
