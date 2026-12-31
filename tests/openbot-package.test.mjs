@@ -163,6 +163,10 @@ describe("the package of the working tree", () => {
     const paths = [...help.matchAll(/https:\/\/github\.com\/Electivus\/pstack-claude\/blob\/main\/([^#`)\s]+)/g)].map(([, path]) => path);
     expect(paths).toContain("README.md");
     expect(paths.filter((path) => !existsSync(join(fork, path)))).toEqual([]);
+    // The rule it gives for a file's public copy holds for every skill here.
+    const [, folder] = help.match(/public copy: `https:\/\/github\.com\/Electivus\/pstack-claude\/blob\/main\/(\S+\/)` followed by the skill's folder/);
+    const copies = [...pkg.keys()].filter((path) => path.startsWith("skills/")).map((path) => folder + path.slice("skills/".length));
+    expect(copies.filter((path) => !existsSync(join(fork, path)))).toEqual([]);
   });
 
   test("has links that work before it is installed too, where a reader opens them on GitHub", () => {
@@ -328,6 +332,7 @@ const DEFECTS = [
   ["a symbolic link", (p, s) => both(p, s, "x", "SKILL.md", "120000"), /pstack-arena\/x: a symbolic link/],
   ["too many files", (p, s) => { for (let i = p.size; i <= 1000; i++) both(p, s, `${i}.txt`, "x"); }, /over the limit: 1001 files/],
   ["too many bytes", (p, s) => both(p, s, "x.bin", Buffer.alloc(50 * 1024 * 1024)), /over the limit: \d+ bytes/],
+  ["a main skill too long for a link", (p) => p.set("SKILL.md", file(`${text(p.get("SKILL.md"))}${"x".repeat(128 * 1024)}`)), /^SKILL\.md: \d+ bytes, and OpenBot takes 131072 from a link/],
   ["a lost exec bit", (p) => (p.get(`${PM}/scripts/watch-pr/watch-pr`).mode = "100644"), /watch-pr: mode 100644, and the source has 100755/],
   ["a wrong version in the notice", (p) => edit(p, "NOTICE.md", "- Version: ", "- Version: 9"), /version and commit lines/],
   ["a wrong commit in the notice", (p) => edit(p, "NOTICE.md", "- Commit: `", "- Commit: `0"), /version and commit lines/],

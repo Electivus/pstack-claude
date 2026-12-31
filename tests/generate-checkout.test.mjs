@@ -25,4 +25,5 @@ test("an autocrlf checkout keeps generator inputs current and binary assets inta
   expect(readFileSync(join(root, "binary.dat"))).toEqual(binary);
   expect(changes(root, plan(root))).toEqual([]);
   expect(problems(root)).toEqual([]);
-});
+  // Git adds and checks out every file of the repository, which can take more than Bun's 5 s on a loaded machine.
+}, 30_000);

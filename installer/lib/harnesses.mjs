@@ -248,16 +248,15 @@ export const HARNESSES = [
     name: "OpenBot",
     bin: null,
     needsBundle: false,
-    // OpenBot installs a skill itself, from a folder inside the bot's own, and
-    // keeps a hash of each file it wrote. So this writes nothing to a bot.
+    // OpenBot installs a skill itself and keeps a hash of each file it wrote. So
+    // this writes nothing to a bot.
     steps: () => [
       {
         kind: "manual",
         lines: [
-          "In a terminal, in a clone of this fork, write the package to a folder inside the bot's own:",
-          'bun tools/openbot-package.mjs --out "<bot folder>/pstack-package"',
-          "Then ask the bot in its chat: Create a local skill from the folder pstack-package.",
-          "To update a bot that has it, ask: Revise the local skill pstack from the folder pstack-package.",
+          "In OpenBot, open Marketplace > Skills, paste this link into the search field, and choose the bots:",
+          "https://github.com/Electivus/pstack-claude/tree/main/.openbot-package/pstack",
+          "To update, paste the same link again. If a bot has another pstack, uninstall that one first.",
         ],
       },
     ],
