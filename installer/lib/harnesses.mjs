@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
-const REPO = "michael-denyer/pstack-claude";
+const REPO = "Electivus/pstack-claude";
 const SKILLS_LABEL =
   "~/.agents/skills (Gemini CLI, Prime Agent, DeepSeek Harness, skills-only Codex)";
 

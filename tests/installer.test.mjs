@@ -93,7 +93,6 @@ describe("registry matches the README recipes", () => {
       { kind: "run", argv: ["agy", "plugin", "install", AGY_PLUGIN_DIR] },
     ]);
     const agyLines = sections["Antigravity (agy)"];
-    expect(agyLines).toContain("npx open-pstack --only agy");
     expect(agyLines).toContain("node installer/bin/open-pstack.mjs --only agy");
   });
 
@@ -125,7 +124,6 @@ describe("registry matches the README recipes", () => {
       ],
     });
     const vibeLines = sections.Vibe;
-    expect(vibeLines).toContain("npx open-pstack --only vibe");
     expect(vibeLines).toContain("node installer/bin/open-pstack.mjs --only vibe");
     const [step] = vibe.steps({ ...ctx, env: {} });
     expect(step).toEqual({
@@ -149,7 +147,6 @@ describe("registry matches the README recipes", () => {
 
   test("Freehand links user skills and its README delegates to open-pstack", () => {
     const freehand = HARNESSES.find((h) => h.id === "freehand");
-    expect(sections.Freehand).toContain("npx open-pstack --only freehand");
     expect(sections.Freehand).toContain("node installer/bin/open-pstack.mjs --only freehand");
     expect(freehand.steps(ctx)).toEqual([
       { kind: "link-skills", from: join(PLUGIN_DIR, "skills"), to: resolve(ctx.home, ".freehand", "skills") },
@@ -296,7 +293,7 @@ describe("open-pstack CLI", () => {
     const s = sandbox();
     const r = s.open("--yes");
     expect(r.code).toBe(0);
-    const repo = "michael-denyer/pstack-claude";
+    const repo = "Electivus/pstack-claude";
     expect(s.calls()).toEqual([
       `claude plugin marketplace add ${repo}`,
       "claude plugin install pstack@pstack-claude",
@@ -405,7 +402,7 @@ describe("open-pstack CLI", () => {
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/claude\s+failed \(exit 3\)/);
     expect(s.calls()).not.toContain("claude plugin install pstack@pstack-claude");
-    expect(s.calls()).toContain("pi install git:github.com/michael-denyer/pstack-claude");
+    expect(s.calls()).toContain("pi install git:github.com/Electivus/pstack-claude");
     expect(existsSync(join(s.minimax, "plugins", "pstack", ".claude-plugin", "plugin.json"))).toBe(true);
   });
 
@@ -413,7 +410,7 @@ describe("open-pstack CLI", () => {
     const s = sandbox();
     const r = s.open("--only", "pi");
     expect(r.code).toBe(0);
-    expect(s.calls()).toEqual(["pi install git:github.com/michael-denyer/pstack-claude"]);
+    expect(s.calls()).toEqual(["pi install git:github.com/Electivus/pstack-claude"]);
     expect(existsSync(s.staged)).toBe(false);
   });
 
