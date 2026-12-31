@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stands in for the Orca CLI in a Claude Code session whose sheet has an
+# `orca seats:` or `orca workers:` line. session-start.sh puts this file's path in
+# ORCA_CLI_COMMAND. A command that may start an agent goes through orca-start.mjs
+# first, and every command that passes runs in the real CLI, PSTACK_ORCA_CLI.
+export ORCA_CLI_COMMAND="$PSTACK_ORCA_CLI"
+check=
+case " $* " in
+  *" --agent"* | *" --provider"* | *" --retry-of"*)
+    case " $* " in
+      *" worker-start "* | *" launch "* | *" create "* | *" edit "* | *" watch-pr "*) check=yes ;;
+    esac
+    ;;
+esac
+if [ -n "$check" ]; then
+  node "${0%/*}/../../skills/setup-pstack/scripts/orca-start.mjs" "$PSTACK_ORCA_SHEET" "$@" || {
+    [ $? -lt 126 ] || echo "error: pstack started nothing. It could not check who serves this worker, because \`node\` did not run." >&2
+    exit 1
+  }
+fi
+exec "$PSTACK_ORCA_CLI" "$@"

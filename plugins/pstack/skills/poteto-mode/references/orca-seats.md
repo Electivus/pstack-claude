@@ -25,6 +25,12 @@ node <pstack>/skills/setup-pstack/scripts/check-seats.mjs <sheet>
 
 The check compares the seat with the models Orca lists and with the sign-in that the agent's own CLI reports. It reads that from this session's environment, and Orca starts the worker from its own. So it cannot see an account, a variable, or a setting that only the worker gets. For agents other than `claude` and `antigravity` it knows only the provider in the model ID, or the agent's own name when the ID has none, and it reports the billing as unknown. Orca takes a model for `opencode` only in an existing workspace, so an `opencode` seat fails to start in the new one it gets here.
 
+## Every other worker start
+
+In a session with an `orca seats:` or `orca workers:` line, pstack also checks each start that goes through the Orca CLI, for a panel or not. A start that a plan covers, or that either line names exactly, runs as usual. Any other prints `provider_unconfirmed` and starts nothing. `orca workers:` takes the same entries as `orca seats:` and adds nobody to a panel.
+
+When a start is refused, tell the user the reason and the starts it lists. Do not run one of them, edit the sheet, or start the agent another way unless the user says so.
+
 ## Where seats run
 
 Seats join one step, Phase B of the [arena](../../arena/SKILL.md) skill, which [interrogate](../../interrogate/SKILL.md) also runs for its adversaries. Each seat is one more arena runner, or one more interrogate adversary, beside the members from the `arena runners` or `interrogate reviewers` line. Every other agent that pstack starts stays an `Agent` subagent, including the arena cross-judge, the `thermos` reviewers, `swarm` workers, and `poteto-agent` delegates.

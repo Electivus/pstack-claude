@@ -104,6 +104,51 @@ if [ -f "$sheet" ] && [ -r "$sheet" ] && normalized=$(sh "$reader" "$sheet"); th
 else
   normalized=
 fi
+
+has_seats() {
+  printf '%s\n' "$normalized" | grep -q "^$1:[[:space:]]*[^[:space:]]"
+}
+
+quoted() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# Puts hooks/orca-cli/orca in front of the Orca CLI for every command this session
+# runs, or prints why it cannot. Orca's desktop launchers hand their arguments to
+# the CLI that ORCA_CLI_COMMAND names, so a full path gets there too. The launcher
+# on an Orca server does not, so PATH covers a bare `orca`.
+guard_orca() {
+  guard="${CLAUDE_PLUGIN_ROOT}/hooks/orca-cli/orca"
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW* | MSYS* | CYGWIN* | Windows_NT) echo 'it does not run on Windows'; return ;;
+  esac
+  [ -n "${CLAUDE_ENV_FILE:-}" ] || { echo 'Claude Code gave the hook no CLAUDE_ENV_FILE'; return; }
+  cli=${ORCA_CLI_COMMAND:-}
+  # A session started from a guarded one inherits a guard, perhaps an older copy.
+  case "$cli" in */hooks/orca-cli/orca) cli=${PSTACK_ORCA_CLI:-} ;; esac
+  # On Linux a bare orca is the screen reader.
+  [ -n "$cli" ] || [ "$(uname -s)" != Darwin ] || cli=orca
+  [ -z "$cli" ] || cli=$(command -v "$cli") || cli=
+  # dash's command -v also finds a folder.
+  case "$cli" in /*) [ -f "$cli" ] ;; *) false ;; esac || { echo 'the Orca CLI was not found'; return; }
+  printf 'export ORCA_CLI_COMMAND=%s PSTACK_ORCA_CLI=%s PSTACK_ORCA_SHEET=%s\n' \
+    "$(quoted "$guard")" "$(quoted "$cli")" "$(quoted "$sheet")" >>"$CLAUDE_ENV_FILE"
+  # Elsewhere on Linux a bare orca is the screen reader, which stays as it is.
+  [ "$(command -v orca)" != "$cli" ] || printf 'export PATH=%s:"$PATH"\n' "$(quoted "${guard%/*}")" >>"$CLAUDE_ENV_FILE"
+}
+
+# T3 Code sets T3CODE_THREAD_ID in its threads. A T3 Code started from an Orca
+# terminal inherits Orca's variables. Orca sets ORCA_TERMINAL_HANDLE in its
+# terminals and ORCA_STRUCTURED_SESSION in its chat panel. The guard is the
+# user's own opt-in, so it stays on when the mandate below is off.
+guarded=
+unguarded=
+if [ "$runtime" = claude ] && [ -z "${T3CODE_THREAD_ID:-}" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}${ORCA_STRUCTURED_SESSION:-}" ] &&
+  { has_seats 'orca seats' || has_seats 'orca workers'; }; then
+  guarded=yes
+  unguarded=$(guard_orca)
+fi
+
 # PSTACK_SESSION_HOOK=off reaches sessions whose home starts empty, such as
 # Claude Code cloud sessions, where no user sheet survives. Off drops the
 # mandate. Antigravity's agent cannot read its sheet, Muse's is never told to,
@@ -168,12 +213,6 @@ cat "${CLAUDE_PLUGIN_ROOT}/hooks/session-start-context.md"
 
 [ "$runtime" = claude ] || exit 0
 
-has_seats() {
-  printf '%s\n' "$normalized" | grep -q "^$1:[[:space:]]*[^[:space:]]"
-}
-
-# T3 Code sets T3CODE_THREAD_ID in its threads. A T3 Code started from an Orca
-# terminal inherits Orca's variables, so it is checked first.
 if [ -n "${T3CODE_THREAD_ID:-}" ]; then
   if has_seats 't3 seats'; then
     printf '\nThis session runs in T3 Code. Use `%s` for every role, including `t3 seats:`, even if CLAUDE.md imports another sheet. Before `arena` or `interrogate` fans out, read `%s`.\n' \
@@ -182,9 +221,8 @@ if [ -n "${T3CODE_THREAD_ID:-}" ]; then
     printf '\nThis session runs in T3 Code, which can also run agents from other providers. `/pstack:setup-pstack` adds them to panels with a `t3 seats:` line.\n'
   fi
   printf 'Several providers can serve the same model, and one may bill an API key. Role lines name models of this session'\''s own provider, so start those with `Agent`, never `delegate_task`. Always give `delegate_task` a `providerInstanceId`. When the user names a model that more than one provider has, ask which provider. Never take the replacement model that a refusal suggests.\n'
-# Orca sets ORCA_TERMINAL_HANDLE in its terminals and ORCA_STRUCTURED_SESSION in
-# its chat panel. Only there can an Orca worker report back to this session.
-elif [ -n "${ORCA_TERMINAL_HANDLE:-}${ORCA_STRUCTURED_SESSION:-}" ] && has_seats 'orca seats'; then
+# Only in Orca can an Orca worker report back to this session.
+elif [ -n "$guarded" ] && has_seats 'orca seats'; then
   printf '\nThis session runs in Orca. Use `%s` for every role, including `orca seats:`, even if CLAUDE.md imports another sheet. Before `arena` or `interrogate` fans out, read `%s`.\n' \
     "$sheet" "${CLAUDE_PLUGIN_ROOT}/skills/poteto-mode/references/orca-seats.md"
   # Claude Code sets sdk-cli for `claude -p`, which Orca cannot wake. The
@@ -192,4 +230,10 @@ elif [ -n "${ORCA_TERMINAL_HANDLE:-}${ORCA_STRUCTURED_SESSION:-}" ] && has_seats
   if [ "${CLAUDE_CODE_ENTRYPOINT:-}" = sdk-cli ] && [ -z "${ORCA_STRUCTURED_SESSION:-}" ]; then
     printf 'This is a `claude -p` session, so Orca cannot wake it. When a panel runs, stay in the turn as the seats reference says.\n'
   fi
+fi
+
+if [ -n "$unguarded" ]; then
+  printf '\npstack does not check the provider of Orca workers in this session, because %s. Tell the user before you start one.\n' "$unguarded"
+elif [ -n "$guarded" ]; then
+  printf '\npstack checks who serves an Orca worker before the Orca CLI starts it, and refuses one that no plan covers and the sheet does not name. When it refuses, report the reason. Never pick another provider, model, or agent yourself.\n'
 fi

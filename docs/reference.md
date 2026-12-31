@@ -108,7 +108,36 @@ In an Orca terminal or chat panel (`ORCA_TERMINAL_HANDLE` or `ORCA_STRUCTURED_SE
 
 `arena` and `interrogate` start one Orca worker per seat, each in its own workspace, alongside the Claude subagents from `arena runners` or `interrogate reviewers`. In `claude -p`, the hook says so and the reference tells Claude to wait in the foreground, so the run's first `result` holds the verdict. If the turn ends with seats pending, resume the same session to collect their reports. The verdict lists any workspaces kept for rerunning findings or left behind when cleanup couldn't finish.
 
-Every other agent stays a Claude subagent. Outside Orca, on other runtimes, and with the session hook off, the line has no effect. Pi has its own `pi agent host: orca` line, described under [Agent hosts](#agent-hosts).
+Every other agent stays a Claude subagent. Outside Orca and on other runtimes, the line has no effect. With the session hook off, no panel starts a seat, but the [start guard](#orca-start-guard-on-claude-code) stays on. Pi has its own `pi agent host: orca` line, described under [Agent hosts](#agent-hosts).
+
+### Orca start guard on Claude Code
+
+In Orca, a Claude Code session whose sheet has an `orca seats:` or `orca workers:` line cannot start an Orca worker by mistake on a provider that costs extra. Before the Orca CLI starts an agent, pstack checks who serves it. It lets the start through when a plan covers it, which means `claude` on a Claude subscription or `antigravity` on its Google account plan, or when the sheet names that exact agent, provider, model, and effort. Any other start is refused, and so is one it cannot check or a model that Orca does not list. The refusal gives the reason and the starts with the same model that pass. It never changes a command or picks a provider.
+
+Use `orca workers:` for agents that may start but should not join panels. It takes the same entries as `orca seats:`. This line allows one paid model, for workers only:
+
+```text
+orca workers: opencode venice/claude-opus-9 high
+```
+
+To turn the guard on and allow nothing extra, name a model that your plan already covers, as in `orca workers: claude claude.ai/opus`. The guard starts with the session, so open a new one after you add the first line. A project's sheet replaces yours, so in a project whose sheet has neither line the guard is off. `session hook: off` leaves it on. To turn it off, remove both lines.
+
+| Orca command | Guarded |
+| --- | --- |
+| `orchestration worker-start`, with `--retry-of` too | Yes. A retry that names no agent or model is checked with the ones Orca recorded. |
+| `agent launch`, `worktree create --agent` | Yes |
+| `automations create`, `automations edit`, and `automations watch-pr` with `--provider` or `--agent` | Yes, when the command runs. The later runs are not checked again. |
+| `orchestration worker-start --terminal`, `orchestration dispatch`, `orchestration send`, `agent send` | No. They give work to an agent that was already started, or reopen it. |
+| `automations run`, and automations that use a bot's own agent | No. The command does not say which agent runs. |
+| `bot create`, `bot set` | No. The first only proposes a bot, which you accept in Orca. The second changes a bot's settings. |
+| `terminal create`, `terminal split`, `terminal send`, `claude-teams` | No. They run a command line, like calling `opencode` or `claude` in the shell. |
+
+The guard stands in for the Orca CLI. The SessionStart hook sets `ORCA_CLI_COMMAND` to [`orca-cli/orca`](../plugins/pstack/hooks/orca-cli/orca) for every shell command of the session, and puts it first on `PATH`. So it sees the real arguments however the command is written: a bare `orca`, a variable, a loop, or a script. A full path to Orca's desktop CLI gets there too, because that launcher hands over to the CLI this variable names. On an Orca server a full path does not. Subagents are covered, and so is any program the session starts, such as another `claude` whose own sheet has neither line.
+
+- **It catches honest mistakes.** An agent that wants to avoid it can.
+- **A refused check is not a verdict on the provider.** When Orca does not answer, `node` is missing, or the check takes more than a minute, nothing starts and the message says why. Run the command again.
+- **It reads this machine's sign-ins from the session's environment.** Orca starts the worker from its own, so an account or variable that only the worker gets stays unseen. A start on another machine (`--on`, `--environment`, `--host`) is always refused. A workspace on an SSH or WSL host looks local when only its selector is given.
+- **It is for Claude Code on macOS and Linux.** On Windows the hook says that the guard is off. Codex, Copilot, and the other runtimes have no guard, and neither does a session in T3 Code.
 
 ### T3 Code seats on Claude Code
 

@@ -23,7 +23,7 @@ On Freehand, read the [platform mapping](../poteto-mode/references/freehand-tool
 
 On Hermes Agent, read the [platform mapping](../poteto-mode/references/hermes-tools.md), including its per-skill notes, before following this skill.
 
-On Claude Code, when `ORCA_TERMINAL_HANDLE` or `ORCA_STRUCTURED_SESSION` is set or the current sheet has an `orca seats:` line, read [Orca setup](references/orca.md) before following this skill. It adds a line for panel members from other providers.
+On Claude Code, when `ORCA_TERMINAL_HANDLE` or `ORCA_STRUCTURED_SESSION` is set or the current sheet has an `orca seats:` or `orca workers:` line, read [Orca setup](references/orca.md) before following this skill. It adds a line for panel members from other providers, and one that checks every Orca worker start.
 
 On Claude Code, when `T3CODE_THREAD_ID` is set or the current sheet has a `t3 seats:` line, read [T3 Code setup](references/t3.md) before following this skill. It adds a line for panel members from other providers, and shows which provider serves the Claude models.
 
