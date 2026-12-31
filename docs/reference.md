@@ -4,7 +4,7 @@ Start with the [README](../README.md) for installation and your first task.
 
 ## Slash commands
 
-The package includes 69 skill directories: 45 public skills and 24 `principle-*` references. Claude Code uses `/pstack:<name>`, Pi uses `/skill:<name>`, and Muse lists each user-invocable skill as `/<name>`. In Codex, mention a skill with `$<name>`, such as `$poteto-mode`, or pick one from `/skills`.
+The package includes 69 skill directories: 45 public skills and 24 `principle-*` references. Claude Code uses `/pstack:<name>`, Pi uses `/skill:<name>`, and Muse lists each user-invocable skill as `/<name>`. In Codex, mention a skill with `$<name>`, such as `$poteto-mode`, or pick one from `/skills`. OpenBot puts `pstack-` before each name, so there you type `$pstack-poteto-mode`.
 
 Find each skill's instructions in the [skills tree](../plugins/pstack/skills/).
 
@@ -79,6 +79,7 @@ All runtimes share [one skills tree](../plugins/pstack/skills/). A skills-only i
 | Freehand | Run `node installer/bin/open-pstack.mjs --only freehand` from a clone, as described in the [README](../README.md#install), and enter `/poteto-mode` in a fresh session. The [Freehand mapping](../plugins/pstack/skills/poteto-mode/references/freehand-tools.md) covers the shell-based tools and session model settings. On Freehand 0.1.3 for macOS, the CLI discovered the installed skills and invoked `/poteto-mode` against a loopback provider. |
 | Hermes Agent | Run `node installer/bin/open-pstack.mjs --only hermes` from a clone, as described in the [README](../README.md#install) (Hermes Agent 1.1.0 or later). It copies the skills into Hermes's skills folder, where they load by their plain names, and installs a plugin that adds routing to the system prompt of each new session. The [Hermes mapping](../plugins/pstack/skills/poteto-mode/references/hermes-tools.md) covers tools, subagents, wake-ups, and models. On Hermes Agent 1.1.0 and 1.1.1 for macOS, `tests/hermes-smoke.mjs` checked installation, updates over an edited skill, routing, `session hook: off`, skill loading, delegation, and project skills with a stub model. In an interactive 1.1.1 session, the exit of a background command started a new turn. In live sessions on a 1.1.1 canary, the agent read the sheet and sent subagents to the models it names through `advanced-delegation`. Windows and full skill runs on a live model have not been tested. See [Hermes Agent](#hermes-agent). |
 | Pi Roam | Run `node installer/bin/open-pstack.mjs --only pi-roam` from a clone while Pi Roam runs, as described in the [README](../README.md#install). It links the skills into `~/.config/pi/skills` and installs a plugin that adds routing and the model sheet to main conversations. The [Pi Roam mapping](../plugins/pstack/skills/poteto-mode/references/pi-roam-tools.md) covers tools, subagents, wake-ups, and models. On Pi Roam 1.12.0 for macOS, `tests/pi-roam-smoke.mjs` checked installation, an update, routing, `session hook: off`, that a subagent gets no routing, and that Pi Roam has every tool the mapping names, with a stub model. In live 1.12.0 sessions without the plugin, agents read the signatures of most of those tools, listed models, and ran a subagent in another folder. One full `interrogate` run on live models, also on 1.12.0 for macOS, started from a main conversation. Its three adversaries ran in parallel on three model families (Claude Opus, GPT, and DeepSeek), each in its own Git worktree, and the main conversation reran and confirmed their findings. The other skills on a live model, Linux, and Windows have not been tested. See [Pi Roam](#pi-roam). |
+| OpenBot | Write a package with `bun tools/openbot-package.mjs` from a clone, and ask a bot to install it, as described in the [README](../README.md#openbot). Each skill gets the `pstack-` prefix. The [OpenBot mapping](../plugins/pstack/skills/poteto-mode/references/openbot-tools.md) covers subagents on each provider, waits, routines, chat history, and models. On OpenBot 0.98.0 for macOS, a package was saved, updated, and installed on bots with Claude, and its skills loaded. Bots with other providers were read in OpenBot's source, not run. See [OpenBot](#openbot). |
 | Gemini CLI | Its documentation describes shared-directory discovery; it has not been tested in a live session. Use `/skills list` to check discovery and `/skills reload` after changes. |
 
 These checks cover skill discovery. Delegation remains unverified on Prime Agent and Gemini CLI, as do their multi-model workflows. On those runtimes, agents must adapt Claude-specific tools, models, and configuration. Each mapping applies only to its runtime.
@@ -287,6 +288,33 @@ The plugin adds one prompt section, `pstack`, to each main conversation: the rou
 To uninstall, run `pi-roam plugin remove ~/.local/share/open-pstack/pstack`, and delete the links in `~/.config/pi/skills` that point there.
 
 [`tests/pi-roam-smoke.mjs`](../tests/pi-roam-smoke.mjs) installs the checkout into a throwaway home with `open-pstack`, runs the plugin in a session on Pi Roam's stub model, and checks that Pi Roam has every tool the mapping names.
+
+### OpenBot
+
+OpenBot installs a skill itself: it copies the files into a bot's folder and keeps a hash of each one. So this fork writes a package for it, and no command here writes to a bot's `.agents/skills` or `.claude/skills`.
+
+`bun tools/openbot-package.mjs --out <folder>` builds the package from the files committed at the clone's `HEAD`, or at the commit that `--commit <ref>` names. It ignores uncommitted edits and untracked files. It checks the package before it writes anything, and replaces `<folder>` only when that folder is empty or still holds exactly what the command wrote. If anything in it was added, edited, or removed, even a `.DS_Store` from the Finder, the command stops and changes nothing. Move what is yours, delete the folder, and run the command again.
+
+The command knows only the skills of its own commit. To package an older commit, check that commit out in another clone and run the command there.
+
+The package has:
+
+- `SKILL.md`, the main skill `pstack`, an index of the others.
+- `skills/pstack-<name>/`, one folder for each skill. Links and skill names in the text gain the prefix. Scripts and license files are copied as they are. The tests of the bundled statechart tool stay out, because OpenBot refuses a package of more than 1,000 files.
+- `agents/`, the instructions of pstack's subagents.
+- `NOTICE.md`, with the version, the commit, and a hash of the whole folder, and the licenses.
+
+Each skill points to one [mapping](../plugins/pstack/skills/poteto-mode/references/openbot-tools.md), which says how OpenBot differs from Claude Code. The README gives the steps to [install, update, and remove](../README.md#openbot) a package.
+
+**Which version a bot has.** Ask it to read `NOTICE.md` in its `pstack` skill, or look under Skills in the bot's settings. An update changes one bot. If a file of the installed skill was edited, OpenBot asks you to approve the update first, because it replaces the edit.
+
+**The Marketplace version.** OpenBot's Marketplace has its own `pstack`, and a bot cannot hold two skills that use the same folder name. Remove the one it has before you install the other. After you remove this package, the Skills screen of the bot installs the Marketplace one again.
+
+**Models.** On a bot that runs Claude, pstack uses the first sheet it finds: `.claude/pstack-models.md` in the repository the bot works in, then the same path in the bot's own folder, then the `pstack-models.md` in Claude Code's configuration folder. Claude Code on the same computer reads that last one, so a change to it changes both. `$pstack-setup-pstack` asks whether a change is for this bot or for both, and recommends this bot. It writes to the shared sheet only after you say yes to that. To go back to the shared sheet, delete `.claude/pstack-models.md` from the bot's folder. The `t3 seats:`, `orca seats:`, and `orca workers:` lines have no effect on OpenBot. So a panel never calls another provider unless you ask, and a bot does not have the [Orca start guard](#orca-start-guard-on-claude-code). `$pstack-setup-pstack` copies those lines unchanged when it writes to the shared sheet.
+
+**Skill learning.** After a chat, OpenBot can review what it learned and rewrite a skill that the bot made or saved, without asking. This is on by default for the whole server. It can change only `SKILL.md` of the main `pstack` skill, on the bot that ran the review, and not the `pstack-<name>` skills. You notice it by a "Revised skill" line in the chat. To undo it, build the package again and ask the bot to revise the local skill pstack from it, then install that revision on your other bots. To prevent it, open Server settings > Memory > Skill learning, and choose Ask first or Off. That applies to every bot on the server.
+
+**What was not tested.** Only bots with Claude on macOS ran pstack. Bots with Codex, Gemini, Grok, or another provider, the waits, the routines, and panels were read in the source of OpenBot 0.98.0 and not run. The package that ran there was an earlier one, made from the same skills by a script outside this repository.
 
 ## Configuration and dependencies
 

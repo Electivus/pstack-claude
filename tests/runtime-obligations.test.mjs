@@ -96,6 +96,7 @@ describe("declared obligations", () => {
       "DeepSeek Harness: wakeUp",
       "OpenCode 2: wakeUp",
       "Vibe: reflect",
+      "OpenBot: reflect",
     ]);
     expect(declaredUnknowns().filter((line) => line.split(": ").slice(2).join(": ").trim() === "")).toEqual([]);
   });
@@ -311,7 +312,7 @@ describe("a declared session hook off form the tree does not carry", () => {
 
   test("no hook is declared where windowsHook declares none, and only there", () => {
     const none = (field) => OBLIGED.filter((subject) => subject[field].form === "none").map((subject) => subject.name);
-    expect(none("sessionHookOff")).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness", "Freehand"]);
+    expect(none("sessionHookOff")).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness", "Freehand", "OpenBot"]);
     expect(none("sessionHookOff")).toEqual(none("windowsHook"));
   });
 
@@ -410,7 +411,7 @@ describe("sheet reader enrolment", () => {
 
   test("a row with no reader says why, and names none", () => {
     const none = OBLIGED.filter((subject) => !Array.isArray(subject.sheetReaders));
-    expect(none.map((subject) => subject.name)).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness", "Freehand"]);
+    expect(none.map((subject) => subject.name)).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness", "Freehand", "OpenBot"]);
     expect(none.filter((subject) => !subject.sheetReaders.none.trim())).toEqual([]);
   });
 

@@ -22,6 +22,7 @@ The role lines are the same everywhere. What differs is the sheet path, how the 
 | Freehand | no role sheet | model and effort apply to the session | `freehand models`, see [freehand-tools.md](../../poteto-mode/references/freehand-tools.md#model-names) | skills-only; discovery and headless invocation verified on 0.1.3 with a loopback provider |
 | Hermes Agent | `${HERMES_HOME:-~/.hermes}/pstack-models.md`, one for each Hermes profile | the plugin reads its `session hook` line; the agent reads its role lines | the `model` slash command in the session, see [hermes-tools.md](../../poteto-mode/references/hermes-tools.md#model-names) | install, routing, `session hook: off`, and skill loading checked on 1.1.0 and 1.1.1 for macOS with a stub model; role models through `advanced-delegation` checked live on a 1.1.1 canary |
 | Pi Roam | `~/.config/pi/pstack-models.md` on the machine that runs Pi Roam | the plugin adds the whole sheet to the main conversation's prompt and reads its `session hook` line; no include line | `pi__providers__model_provider__models` in a `codemode` script, see [pi-roam-tools.md](../../poteto-mode/references/pi-roam-tools.md#model-names) | install, update, routing, `session hook: off`, and skill listing checked on 1.12.0 for macOS with a stub model; model listing checked in a live session; one full `interrogate` run on live models, and no other skill |
+| OpenBot | `.claude/pstack-models.md` in the bot's own folder, or the user's Claude Code sheet, which the two share | read by the agent before a role-model skill; no include line and no hook setting | on a bot that runs Claude, the `Agent` tool's model parameter; other providers keep the bot's model, see [openbot-tools.md](../../poteto-mode/references/openbot-tools.md#model-names) | package install and skill loading checked on 0.98.0 for macOS with Claude bots; other providers read in the source, not run |
 | Gemini CLI | `~/.gemini/pstack-models.md` | `@~/.gemini/pstack-models.md` in `~/.gemini/GEMINI.md` | the `model` slash command in the session | from published docs, no live session |
 | Prime Agent | no documented sheet path; Prime's configuration chooses models | | | no live session |
 
@@ -78,6 +79,17 @@ Follow [the Copilot setup](../copilot.md); its opening names the steps it replac
 - **Step 1 (detect models).** A family name from [Models](../SKILL.md#models) is valid when a listed provider has a model of that family. For any other model, write `<provider name>/<model>`.
 - **Step 4 (session hook).** The plugin adds the mandate to the main conversation's prompt. A change to the sheet applies at the next request.
 - **Step 5 (validate).** Check a level against the chosen model's `thinkingLevels`.
+
+## OpenBot
+
+These steps are for a bot that runs Claude. On another provider, stop here: a role keeps the bot's own model, which the user changes in the bot's settings.
+
+- **Before step 1.** Do not read the Orca or T3 Code setup. A bot is neither, and their lines have no effect here.
+- **Step 2 (choose the sheet).** Ask first who the change is for. Offer **only this bot**, marked as recommended, and **this bot and Claude Code**. The first writes `.claude/pstack-models.md` in the bot's own folder, the one the chat started in. It is the project sheet of a folder outside a repository, and has the same format. The second writes the user's sheet, `<config>/pstack-models.md`, which Claude Code on this computer also reads. Write that one only after a clear yes to this question. No answer, or a yes to anything else, means only this bot. Start from the values of the sheet that applies now, as the [mapping](../../poteto-mode/references/openbot-tools.md#the-model-sheet) orders them, so the bot's first sheet keeps the user's other choices. The `session hook`, `t3 seats`, `orca seats`, and `orca workers` lines are not retired roles, so do not drop them as one. Step 6 says where they go.
+- **Step 4 (session hook).** Skip it. OpenBot has no pstack hook.
+- **Step 6 (write the sheet).** Leave the `session hook`, `t3 seats`, `orca seats`, and `orca workers` lines out of a bot's own sheet. In the user's sheet, copy each of them unchanged, because Claude Code reads them. If both Orca lines are lost, Claude Code no longer checks who serves an Orca worker before it starts.
+- **Step 7 (wire it in).** Skip it. Write nothing to the bot's `CLAUDE.md` or `AGENTS.md`, not even an `@` line. The agent reads the sheet when a skill needs it.
+- **Step 8 (confirm).** Say which sheet applies to this bot now. After a change to the user's sheet, a sheet in the repository or in the bot's folder still wins here, so name it if there is one. To go back to the user's sheet, delete `.claude/pstack-models.md` from the bot's folder.
 
 ## Kimi Code CLI
 
