@@ -300,6 +300,8 @@ OpenBot installs a skill itself: it copies the files into a bot's folder and kee
 
 Each skill points to one [mapping](../plugins/pstack/skills/poteto-mode/references/openbot-tools.md), which says how OpenBot differs from Claude Code.
 
+The package has one skill that the other runtimes do not get, [make-bot-ui](../plugins/pstack/openbot/skills/make-bot-ui/SKILL.md). It gives you a page, a card, or buttons to act on, in OpenBot itself when that is enough. A button on a card or a page fills in a message, and you press Send. For a click that must work without Send or without OpenBot, the skill has a small local server that signs each event for a webhook routine.
+
 **From the link.** The repository keeps the package in [`.openbot-package/pstack/`](../.openbot-package/pstack/), which `bun tools/generate.mjs` writes. The [README](../README.md#openbot) gives the steps to install, update, and remove it. OpenBot reads the folder from GitHub at the branch's latest commit. When you paste the link again, it replaces the version that came from the same repository and folder, whatever the branch, and removes the skills that are gone. Nothing tells you that `main` has a newer version, so compare `NOTICE.md` in the bot's `pstack` skill with [VERSION](../VERSION). OpenBot sends no GitHub account with these reads, and GitHub allows such readers only some in an hour. If it refuses, try again an hour later.
 
 The package is one level down in a hidden folder. `gh skill install --all` skips hidden folders, and `npx skills add` looks only one level down, so neither installs its skills beside the shared ones. `npx skills add --full-depth` and `gh skill install --allow-hidden-dirs` do read it, so give them `plugins/pstack/skills` instead of the whole repository.
@@ -320,7 +322,7 @@ The command knows only the skills of its own commit. To package an older commit,
 
 **Skill learning.** After a chat, OpenBot can review what it learned and rewrite a skill in its local library, without asking. This is on by default for the whole server. A pstack installed from the link is not in that library, so this does not change it. For a pstack made from a folder, it can change only `SKILL.md` of the main `pstack` skill, on the bot that ran the review, and not the `pstack-<name>` skills. You notice it by a "Revised skill" line in the chat. To undo it, build the package again and ask the bot to revise the local skill pstack from it, then install that revision on your other bots. To prevent it, open Server settings > Memory > Skill learning, and choose Ask first or Off. That applies to every bot on the server.
 
-**What was not tested.** Installing, updating, and changing from another pstack through the link was read in the source of OpenBot 0.98.0 and not run. Only bots with Claude on macOS ran pstack. Bots with Codex, Gemini, Grok, or another provider, the waits, the routines, and panels were read in the source of OpenBot 0.98.0 and not run. The package that ran there was an earlier one, made from the same skills by a script outside this repository.
+**What was not tested.** Installing, updating, and changing from another pstack through the link was read in the source of OpenBot 0.98.0 and not run. Only bots with Claude on macOS ran pstack. Bots with Codex, Gemini, Grok, or another provider, the waits, the routines, panels, and the surfaces that make-bot-ui uses were read in the source of OpenBot 0.98.0 and not run. The server of make-bot-ui ran only against a fake OpenBot. The package that ran there was an earlier one, made from the same skills by a script outside this repository.
 
 ## Configuration and dependencies
 
@@ -366,6 +368,7 @@ plugins/pstack/
   pi/                            Pi extension (subagent, question, and wake-up tools)
   opencode/                      OpenCode 2 server plugin
   pi-roam/                       Pi Roam plugin (routing and model sheet)
+  openbot/skills/                Skills that only the OpenBot package has
   skills/                        Shared skills, references, and scripts
   agents/                        Claude Code subagent definitions (Muse agent definitions too)
   hooks/                         Startup routing for Claude Code, Codex, Copilot, Muse, MiniMax Code, Antigravity, and OpenCode; Copilot tool checks
@@ -399,7 +402,7 @@ The skill tree is synced against upstream `b87eb86` (v0.15.51). The thermos skil
 
 This repository ports Lauren Tan's pstack from Cursor to Claude Code and shares the skills with other runtimes. It includes six cursor-team-kit skills, the three thermos skills with their two review subagents, and an independently authored `babysit` skill. The port supplies Claude Code plugin registration and routing, Codex manifests, the Codex tool mapping, the Pi package, extension, and tool mapping, the GitHub Copilot hooks and tool mapping, and the Muse native plugin, routing hook, and tool mapping.
 
-Cursor-specific automations, sticky-mode metadata, the Grok Bot UI workflow, and the Cursor UI tutorial are excluded. [tools/upstream.json](../tools/upstream.json) records the revisions and exclusions, [tools/substitutions.json](../tools/substitutions.json) holds the Cursor-to-Claude rewrite rules, and [CHANGES.md](../CHANGES.md) records each release. The bundled `thermo-nuclear-code-quality-review` provides a maintainability review when a workflow calls for one, `thermo-nuclear-review` a correctness and security audit, and `thermos` runs both as parallel subagents.
+Cursor-specific automations, sticky-mode metadata, the Grok Bot UI workflow, and the Cursor UI tutorial are excluded from the shared skills. The [OpenBot package](#openbot) has a Bot UI workflow of its own, adapted from that one. [tools/upstream.json](../tools/upstream.json) records the revisions and exclusions, [tools/substitutions.json](../tools/substitutions.json) holds the Cursor-to-Claude rewrite rules, and [CHANGES.md](../CHANGES.md) records each release. The bundled `thermo-nuclear-code-quality-review` provides a maintainability review when a workflow calls for one, `thermo-nuclear-review` a correctness and security audit, and `thermos` runs both as parallel subagents.
 
 For skill changes, follow the [sync boundary](../CONTRIBUTING.md#the-sync-boundary). Runtime adaptations and workflow changes both land here, and a workflow change is declared as a fork.
 
