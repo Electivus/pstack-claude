@@ -43,6 +43,8 @@ export function sourceSkills(source, roots = SKILL_ROOTS) {
 
 const MAX_FILES = 1000;
 const MAX_BYTES = 50 * 1024 * 1024;
+// The main SKILL.md of a skill that OpenBot installs from a GitHub link.
+const MAX_INSTRUCTIONS = 128 * 1024;
 const MAX_NAME = 80;
 const MAX_DESCRIPTION = 1024;
 const FOLDER = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -225,6 +227,8 @@ function checkLimits(pkg, faults, counts) {
     }
   }
   if (pkg.size > MAX_FILES) faults.push(`over the limit: ${pkg.size} files, and OpenBot takes ${MAX_FILES}`);
+  const main = pkg.get("SKILL.md")?.bytes.length ?? 0;
+  if (main > MAX_INSTRUCTIONS) faults.push(`SKILL.md: ${main} bytes, and OpenBot takes ${MAX_INSTRUCTIONS} from a link`);
   if (counts.bytes > MAX_BYTES) faults.push(`over the limit: ${counts.bytes} bytes, and OpenBot takes ${MAX_BYTES}`);
 }
 

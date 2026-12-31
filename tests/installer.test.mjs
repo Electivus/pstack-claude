@@ -163,14 +163,14 @@ describe("registry matches the README recipes", () => {
     ]);
   });
 
-  test("OpenBot prints the README's package command and writes nothing", () => {
+  test("OpenBot prints the README's link and writes nothing", () => {
     const openbot = HARNESSES.find((h) => h.id === "openbot");
     expect(openbot.bin).toBeNull();
     const steps = openbot.steps(ctx);
     expect(steps.map((step) => step.kind)).toEqual(["manual"]);
-    const build = sections.OpenBot.filter((line) => line.startsWith("bun "));
-    expect(build).toHaveLength(1);
-    expect(steps[0].lines.filter((line) => line.startsWith("bun "))).toEqual(build);
+    const links = sections.OpenBot.filter((line) => line.startsWith("https://"));
+    expect(links).toHaveLength(1);
+    expect(steps[0].lines.filter((line) => line.startsWith("https://"))).toEqual(links);
   });
 
   test("Hermes installs into the profile a bare hermes command runs in", () => {

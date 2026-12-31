@@ -23,8 +23,21 @@ const USAGE = `usage: bun ${TOOL} --out <folder> [--commit <ref>]`;
 const REPO_URL = "https://github.com/Electivus/pstack-claude";
 const LICENSES = ["LICENSE", "LICENSE-cursor-team-kit", "LICENSE-thermos", "NOTICE-skills.md"];
 
+// The copy of the package that the repository keeps, for installing from a link.
+// The dot and the second level matter to tools that read the whole repository.
+// `gh skill install --all` skips a hidden folder, and would otherwise install
+// every skill twice. `npx skills add` takes any first-level folder with a
+// SKILL.md, hidden or not. OpenBot knows a skill from a link by its repository
+// and folder, so a bot that has it cannot update across a new name.
+export const KEPT = ".openbot-package/pstack";
+
 // OpenBot refuses more than 1,000 files, and this suite alone has hundreds.
 const LEFT_OUT = ["statechart/scripts/test/"];
+
+// Every path a package is built from, and the same without what it leaves out.
+export const SOURCES = [...SKILL_ROOTS, `${PLUGIN}/agents`, ...LICENSES, "VERSION"];
+export const isLeftOut = (path) => SKILL_ROOTS.some((root) => LEFT_OUT.some((prefix) => path.startsWith(`${root}/${prefix}`)));
+export const PACKAGED = [...SOURCES, ...SKILL_ROOTS.flatMap((root) => LEFT_OUT.map((path) => `:(exclude)${root}/${path}`))];
 
 // The license and notice files of a skill, which keep every word of their author.
 const LICENSE_TEXT = /(?:^|\/)(?:licenses\/|(?:LICENSE|NOTICE)(?![a-z]))/;
@@ -49,8 +62,10 @@ const EDITS = [
   },
   {
     file: `${SKILLS}/poteto-help/SKILL.md`,
-    from: "followed by its path relative to the plugin root.",
-    to: "followed by `skills/<name>/`, without the `pstack-` of the installed name, and the file's path in that folder.",
+    from: `The local links point into the installed plugin, so give the user the file's public copy: \`${REPO_URL}/blob/main/plugins/pstack/\` followed by its path relative to the plugin root.`,
+    to:
+      `The local links point to skills installed beside this one, so give the user the file's public copy: \`${REPO_URL}/blob/main/${KEPT}/skills/\` ` +
+      "followed by the skill's folder and the file's path in it, as in `pstack-how/SKILL.md`.",
   },
 ];
 
@@ -73,7 +88,7 @@ const POINTER = `On OpenBot, read the [OpenBot mapping](${MAP_LINK}), including 
 // A hook runs with variables that point git at the repository being committed.
 const REPO_VARIABLES = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX"];
 
-function git(repo, args, input) {
+export function git(repo, args, input) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !REPO_VARIABLES.includes(name)));
   try {
     return execFileSync("git", ["-C", repo, ...args], { input, env, maxBuffer: Infinity, stdio: ["pipe", "pipe", "pipe"] });
@@ -109,9 +124,9 @@ export function readCommit(repo, ref) {
   return { commit, files };
 }
 
-const modeOf = (stat) => (stat.mode & 0o111 ? "100755" : "100644");
+export const modeOf = (stat) => (stat.mode & 0o111 ? "100755" : "100644");
 
-function readFile(path) {
+export function readFile(path) {
   const stat = lstatSync(path);
   return stat.isFile() ? { mode: modeOf(stat), bytes: readFileSync(path) } : { mode: "120000", bytes: Buffer.alloc(0) };
 }
@@ -123,6 +138,12 @@ const entriesOf = (dir) => readdirSync(dir, { recursive: true }).map((path) => p
 export function readFolder(dir) {
   const paths = entriesOf(dir).filter((path) => !lstatSync(join(dir, path)).isDirectory());
   return new Map(paths.map((path) => [path, readFile(join(dir, path))]));
+}
+
+// Where a source file goes in the package.
+export function packagedPath(path, roots = SKILL_ROOTS) {
+  const root = roots.find((folder) => path.startsWith(`${folder}/`));
+  return root ? `skills/pstack-${path.slice(root.length + 1)}` : path.replace(`${PLUGIN}/agents/`, "agents/");
 }
 
 // The folders that hold the files of a package.
@@ -248,13 +269,14 @@ export function buildPackage(source, roots = SKILL_ROOTS) {
   for (const [skill, { dir, files }] of skills) {
     const name = `pstack-${skill}`;
     for (const file of files) {
-      if (LEFT_OUT.some((prefix) => `${skill}/${file}`.startsWith(prefix))) continue;
-      const target = `skills/${name}/${file}`;
+      const path = `${dir}/${file}`;
+      if (isLeftOut(path)) continue;
+      const target = packagedPath(path, roots);
       if (!file.endsWith(".md") || LICENSE_TEXT.test(file)) {
-        pkg.set(target, sourceFile(source, `${dir}/${file}`));
+        pkg.set(target, sourceFile(source, path));
         continue;
       }
-      let { mode, text } = translated(`${dir}/${file}`);
+      let { mode, text } = translated(path);
       if (file === "SKILL.md") {
         text = withPointer(text.replace(/^(---\nname: )(?:pstack-)?/, "$1pstack-"));
         listed.push({ name, description: parseFrontmatter(text).data?.description });
@@ -266,7 +288,7 @@ export function buildPackage(source, roots = SKILL_ROOTS) {
     if (posix.dirname(path) !== `${PLUGIN}/agents` || !path.endsWith(".md")) continue;
     // An agent keeps its own name, because the skills call it by that name.
     const { mode, text } = translated(path);
-    pkg.set(`agents/${posix.basename(path)}`, { mode, bytes: Buffer.from(text) });
+    pkg.set(packagedPath(path), { mode, bytes: Buffer.from(text) });
   }
   for (const { file } of edits) throw new Error(`${file}: the text to edit is not there as often as expected; review EDITS in ${TOOL}`);
   for (const phrase of unused) throw new Error(`"${phrase}" is in no skill or agent now; review PROTECTED in ${TOOL}`);
@@ -279,7 +301,7 @@ export function buildPackage(source, roots = SKILL_ROOTS) {
 
 const versionOf = (source) => sourceFile(source, "VERSION").bytes.toString("utf8").trim();
 
-const lstat = (path) => lstatSync(path, { throwIfNoEntry: false });
+export const lstat = (path) => lstatSync(path, { throwIfNoEntry: false });
 
 // The real path of a file or folder that may not exist yet.
 function realPath(path) {
@@ -413,9 +435,7 @@ export function writePackage(pkg, target) {
 }
 
 function warnUncommitted(repo) {
-  const paths = [...SKILL_ROOTS, `${PLUGIN}/agents`, ...LICENSES, "VERSION"];
-  const leftOut = SKILL_ROOTS.flatMap((root) => LEFT_OUT.map((path) => `:(exclude)${root}/${path}`));
-  const changes = git(repo, ["status", "--porcelain", "--untracked-files=normal", "--", ...paths, ...leftOut]).toString().split("\n").filter(Boolean);
+  const changes = git(repo, ["status", "--porcelain", "--untracked-files=normal", "--", ...PACKAGED]).toString().split("\n").filter(Boolean);
   if (changes.length) console.error(`WARN: the package leaves out uncommitted changes in the working tree, such as ${changes[0].slice(3)}`);
 }
 

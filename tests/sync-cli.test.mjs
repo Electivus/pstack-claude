@@ -40,7 +40,7 @@ describe("sync CLI", () => {
     const newSha = commit(newText);
 
     const port = join(root, "port");
-    for (const file of ["sync.mjs", "generate.mjs", "hook-schema.mjs", "markdown.mjs", "models.mjs", "plugin.mjs", "plugin-layout.mjs", "runtimes.mjs", "harnesses", "validate-skills.mjs", "substitutions.json"]) {
+    for (const file of ["sync.mjs", "generate.mjs", "hook-schema.mjs", "markdown.mjs", "models.mjs", "openbot-check.mjs", "openbot-kept.mjs", "openbot-package.mjs", "plugin.mjs", "plugin-layout.mjs", "runtimes.mjs", "harnesses", "validate-skills.mjs", "substitutions.json"]) {
       cpSync(join(import.meta.dir, "../tools", file), join(port, "tools", file), { recursive: true });
     }
     cpSync(join(import.meta.dir, "../installer/lib/harnesses.mjs"), join(port, "installer/lib/harnesses.mjs"));

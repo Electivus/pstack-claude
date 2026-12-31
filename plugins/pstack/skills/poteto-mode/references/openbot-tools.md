@@ -100,7 +100,7 @@ Four lines of a sheet have no effect here. `session hook` has no hook to control
 | `maintain-verification-skill` | Look for the driver and its feature map in the repository you work in. |
 | `no-comments` | Start `pstack:comment-sicko` as [Subagents](#subagents) describes. |
 | `recall` | Search with `openbot.history_search`. It covers this bot's chats, not the user's Claude Code sessions. Read those only when the user asks. |
-| `reflect` | Read this chat through [chat history](#chat-history). To change a skill in OpenBot's local library, read its revision with `openbot.read_local_skill`, edit the folder it was made from, and call `openbot.revise_skill`. An edit to a pstack skill lasts only until the next package replaces it, so tell the user that a lasting change belongs in pstack. |
+| `reflect` | Read this chat through [chat history](#chat-history). To change a skill in OpenBot's local library, read its revision with `openbot.read_local_skill`, edit the folder it was made from, and call `openbot.revise_skill`. A pstack installed from a GitHub link is not in that library and cannot be revised there. In either case the next version replaces an edit, so tell the user that a lasting change belongs in pstack. |
 | `setup-pstack` | Follow the OpenBot section of [Other runtimes](../../setup-pstack/references/runtimes.md#openbot). Never write the user's sheet without a clear yes. |
 | `show-me-your-work` | Audit the trail against this chat's [history](#chat-history). |
 | `swarm` | Create each worker's worktree before you start it, and put its absolute path in the brief. |
@@ -116,4 +116,4 @@ On a bot with another provider, those names mean nothing. Omit `model` and the e
 
 ## What was checked
 
-Read in the source of OpenBot 0.98.0: everything in this file. Run on OpenBot 0.98.0 for macOS, on bots with Claude: saving, updating, and installing a pstack package with the skill tools, and calling its skills. Not run: any other provider, and the waits, routines, and panels described here.
+Read in the source of OpenBot 0.98.0: everything in this file. Run on OpenBot 0.98.0 for macOS, on bots with Claude: saving, updating, and installing a pstack package with the skill tools, and calling its skills. Not run: any other provider, installing from a GitHub link, and the waits, routines, and panels described here.

@@ -28,6 +28,8 @@
 //     -> portable copies under poteto-mode/references/{agents,licenses}/
 //   each principle-* skill name
 //     -> its agents/openai.yaml, which keeps it out of Codex's implicit catalog
+//   the shared skills and agents, once all of the above are stamped
+//     -> the OpenBot package in .openbot-package/pstack/, through tools/openbot-kept.mjs
 //   No other model name (a claude-* ID or a backticked family name) may appear
 //   in skill prose; the scan below fails on strays.
 //
@@ -39,6 +41,7 @@
 // fails by name.
 
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -451,9 +454,11 @@ function routingCriteriaRange(lines, file) {
   return [start, end + 2];
 }
 
-// Every file the generator writes, as exact text by repo-relative path,
-// computed from the sources under `root` without writing. Any other entry in
-// an owned directory is an orphan. Throws when a source cannot be planned.
+// Every file the generator writes, as exact text or bytes by repo-relative
+// path, computed from the sources under `root` without writing. `executable`
+// says whether a path has the execute bit, for the paths where the generator
+// owns it. Any other entry in an owned directory, at any depth, is an orphan.
+// Throws when a source cannot be planned.
 // Without `models`, plan loads the model policy from `root` itself.
 export function plan(root, models) {
   const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -466,6 +471,7 @@ export function plan(root, models) {
   // path compose. A put writes a whole file, so it throws rather than replace
   // different text another producer planned.
   const files = {};
+  const executable = {};
   const current = (rel) => files[rel] ?? read(rel);
   const stamp = (rel, edit) => {
     files[rel] = edit(current(rel));
@@ -532,7 +538,14 @@ export function plan(root, models) {
       return lines.join("\n");
     });
   }
-  return { files, ownedDirs: OWNED_DIRS };
+  // Last, because a package copies files as the producers above leave them.
+  for (const runtime of RUNTIMES.filter((r) => r.planPackage)) {
+    for (const [rel, file] of runtime.planPackage(root, { files, ownedDirs: OWNED_DIRS })) {
+      put(rel, file.bytes);
+      executable[rel] = file.mode === "100755";
+    }
+  }
+  return { files, executable, ownedDirs: OWNED_DIRS };
 }
 
 function lstatNoSymlinks(root, path) {
@@ -552,18 +565,27 @@ export function changes(root, intended) {
   for (const [path, text] of Object.entries(intended.files)) {
     const st = lstatNoSymlinks(root, path);
     if (st && !st.isFile()) throw new Error(`${path} is not a regular file; the generator never overwrites one`);
-    if (!st || readFileSync(join(root, path), "utf8") !== text) pending.push({ kind: "write", path });
-  }
-  const planned = Object.keys(intended.files);
-  for (const dir of intended.ownedDirs) {
-    if (!lstatNoSymlinks(root, dir)) continue;
-    for (const entry of readdirSync(join(root, dir)).sort()) {
-      const path = `${dir}/${entry}`;
-      if (!planned.some((p) => p === path || p.startsWith(`${path}/`))) pending.push({ kind: "remove", path });
+    if (!st || !readFileSync(join(root, path)).equals(Buffer.from(text)) || wrongExecuteBit(st, intended.executable?.[path])) {
+      pending.push({ kind: "write", path });
     }
   }
+  const files = new Set(Object.keys(intended.files));
+  const dirs = new Set();
+  for (const path of files) for (let dir = posix.dirname(path); dir !== "."; dir = posix.dirname(dir)) dirs.add(dir);
+  const removeOrphans = (dir) => {
+    for (const entry of readdirSync(join(root, dir)).sort()) {
+      const path = `${dir}/${entry}`;
+      if (dirs.has(path)) removeOrphans(path);
+      else if (!files.has(path)) pending.push({ kind: "remove", path });
+    }
+  };
+  for (const dir of intended.ownedDirs) if (lstatNoSymlinks(root, dir)) removeOrphans(dir);
   return pending;
 }
+
+// Windows stat modes cannot represent the execute bit.
+const wrongExecuteBit = (st, executable) =>
+  executable !== undefined && process.platform !== "win32" && Boolean(st.mode & 0o111) !== executable;
 
 export function apply(root, intended, { log = console.log } = {}) {
   const pending = changes(root, intended);
@@ -574,6 +596,8 @@ export function apply(root, intended, { log = console.log } = {}) {
     } else {
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, intended.files[path]);
+      const executable = intended.executable?.[path];
+      if (executable !== undefined) chmodSync(full, executable ? 0o755 : 0o644);
     }
     log(`${kind}: ${path}`);
   }
@@ -660,6 +684,12 @@ export function problems(root, models) {
   for (const { file, root } of hooksFiles) {
     attempt(() => validateHooks(readFileSync(join(pluginRoot, file), "utf8"), { statOf, file, root, checkExecutable }));
   }
+  for (const runtime of RUNTIMES.filter((r) => r.packageFaults)) {
+    attempt(() => {
+      const faults = runtime.packageFaults(root);
+      if (faults.length) throw new Error(`${runtime.name} package:\n  ${faults.join("\n  ")}`);
+    });
+  }
   // Each runtime's stable id, install profile, Windows hook form, sheet readers, reflect folder, sessionHookOff, and wakeUp.
   attempt(() => {
     const faults = registryFaults();
@@ -698,6 +728,7 @@ function main() {
   for (const failure of failures) console.error(`FAIL: ${failure}`);
   if (failures.length) process.exit(1);
   console.log("ok: skill links, prose paths, model slugs, runtime packaging, runtime obligations, plugin layout, agent frontmatter, and hooks pass their checks");
+  for (const note of RUNTIMES.flatMap((runtime) => runtime.packageNotes?.(repo) ?? [])) console.log(`note: ${note}`);
   // Facts a row declares unknown instead of guessing, listed so each stays in view until someone establishes it.
   for (const unknown of declaredUnknowns()) console.log(`unknown: ${unknown}`);
 }

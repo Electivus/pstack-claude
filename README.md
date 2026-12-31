@@ -307,7 +307,19 @@ To update, run `git pull` in the clone and the `node` command there again. See [
 <details>
 <summary><strong>OpenBot</strong></summary>
 
-OpenBot is a desktop app for persistent agents, which it calls bots. OpenBot installs skills itself, so this fork writes a package and the bot installs it. With [Bun](https://bun.sh) and Git, run in your terminal:
+OpenBot is a desktop app for persistent agents, which it calls bots. It installs pstack from this link:
+
+```text
+https://github.com/Electivus/pstack-claude/tree/main/.openbot-package/pstack
+```
+
+- **Install.** In OpenBot, open Marketplace > Skills, paste the link into the search field, add pstack, and choose the bots. Then type `$pstack-poteto-mode` in a bot's chat, or `$pstack-` and the name of any other skill.
+- **Update.** OpenBot does not tell you about a new version of a skill from GitHub. Paste the same link again and add pstack to the same bots. The new version replaces the old one.
+- **Remove.** Open Skills in the bot's settings, and uninstall pstack.
+
+A bot can have only one pstack. If it already has another one, from OpenBot's Marketplace or made on your computer, adding this one changes nothing on that bot, and OpenBot says that another installed skill uses the folder name. Uninstall the old one in the bot's settings, then paste the link again. To go back to the Marketplace one, uninstall this one and install the other from the Skills screen of the bot.
+
+To install a branch, put its name in place of `main` in the link. OpenBot finds a branch name of up to four parts separated by `/`, so for a longer one put the SHA of its commit there instead. To install a commit that is not on GitHub, write the package from a clone. This needs [Bun](https://bun.sh) and Git:
 
 ```shell
 git clone https://github.com/Electivus/pstack-claude
@@ -315,19 +327,13 @@ cd pstack-claude
 bun tools/openbot-package.mjs --out "<bot folder>/pstack-package"
 ```
 
-`<bot folder>` is the bot's own folder. OpenBot takes a skill only from inside it. The command packages the clone's current commit, and never writes into the bot's `.agents/skills` or `.claude/skills`. `node installer/bin/open-pstack.mjs --only openbot` prints these steps, and writes nothing.
-
-- **Install.** Ask the bot in its chat: "Create a local skill from the folder `pstack-package`." To give it to another bot, ask: "Install the local skill pstack on the bot `<name>`." Then type `$pstack-poteto-mode`, or `$pstack-` and the name of any other skill.
-- **Update.** Run `git pull` in the clone and the `bun` command again, with the same folder. Ask the bot: "Revise the local skill pstack from the folder `pstack-package`." That updates only this bot, so ask it to install the new revision on each of the others.
-- **Remove.** Ask the bot to uninstall the skill pstack, or use Uninstall under Skills in the bot's settings.
-
-A bot can have only one pstack. The one in OpenBot's Marketplace has the same name, so remove it from the bot before you install this package. To go back, remove this package and install the Marketplace one from the Skills screen of the bot.
+`<bot folder>` is the bot's own folder. Then ask the bot in its chat: "Create a local skill from the folder `pstack-package`." The command packages the clone's current commit, and never writes into the bot's `.agents/skills` or `.claude/skills`. See [OpenBot](docs/reference.md#openbot) for how to update a bot this way.
 
 On a Claude bot, a panel runs on the bot's own account. With the default models, `interrogate` starts 4 subagents (`opus`, `fable`, `sonnet`, `haiku`), and `arena` starts 4 (`opus`, `fable`, `sonnet`, `haiku`) and then one judge. Each one spends that account's quota.
 
 Nothing routes tasks to pstack by itself on OpenBot, so call the skill you want. On a Claude bot, pstack reads its models from the same `pstack-models.md` that Claude Code reads on your computer, unless the bot has a sheet of its own. `$pstack-setup-pstack` asks which one to change. To go back to the shared sheet, delete `.claude/pstack-models.md` from the bot's folder.
 
-OpenBot's skill learning is on by default, and can rewrite the main `pstack` skill on one bot. See [OpenBot](docs/reference.md#openbot) for how to notice and undo that, and for what has not been tested. The [OpenBot mapping](plugins/pstack/skills/poteto-mode/references/openbot-tools.md) covers subagents, waits, routines, and models.
+OpenBot's skill learning is on by default. It does not rewrite a skill installed from the link, but it can rewrite the main `pstack` skill on a bot that made it from a folder. See [OpenBot](docs/reference.md#openbot) for how to notice and undo that, and for what has not been tested. The [OpenBot mapping](plugins/pstack/skills/poteto-mode/references/openbot-tools.md) covers subagents, waits, routines, and models.
 
 </details>
 

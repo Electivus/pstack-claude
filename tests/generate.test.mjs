@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -693,6 +694,25 @@ describe("plan, changes, apply", () => {
     apply(root, intended, quiet);
     expect(changes(root, intended)).toEqual([]);
     expect(readFileSync(join(root, "out/sub/a.md"), "utf8")).toBe("A");
+  });
+
+  test("an orphan beside a nested planned file is removed, and bytes and execute bits are repaired", () => {
+    const root = scratch("pstack-apply-");
+    const bytes = Buffer.from([0, 255, 13, 10]);
+    const intended = { files: { "out/sub/a.bin": bytes, "out/sub/run": "#!/bin/sh\n" }, executable: { "out/sub/a.bin": false, "out/sub/run": true }, ownedDirs: ["out"] };
+    apply(root, intended, quiet);
+    expect(readFileSync(join(root, "out/sub/a.bin"))).toEqual(bytes);
+    mkdirSync(join(root, "out/sub/gone"));
+    writeFileSync(join(root, "out/sub/extra"), "orphan");
+    const bits = process.platform === "win32" ? [] : ["out/sub/a.bin", "out/sub/run"];
+    chmodSync(join(root, "out/sub/a.bin"), 0o755);
+    chmodSync(join(root, "out/sub/run"), 0o644);
+    expect(apply(root, intended, quiet)).toEqual([
+      ...bits.map((path) => ({ kind: "write", path })),
+      { kind: "remove", path: "out/sub/extra" },
+      { kind: "remove", path: "out/sub/gone" },
+    ]);
+    expect(changes(root, intended)).toEqual([]);
   });
 
   test("plan refuses a portable copy outside the owned directories and an owned directory nested in another", () => {

@@ -1,2 +1,5 @@
 # Keep generator anchors and executable scripts identical on every platform.
 * text=auto eol=lf
+
+# bun tools/generate.mjs writes this folder. GitHub collapses it in a diff.
+.openbot-package/** linguist-generated

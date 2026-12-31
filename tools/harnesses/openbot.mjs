@@ -1,3 +1,4 @@
+import { keptFaults, keptNotes, OWNED, planKept } from "../openbot-kept.mjs";
 import { code, codeList } from "../plugin.mjs";
 import { roleSkills } from "./shared.mjs";
 
@@ -59,6 +60,10 @@ export default {
       evidence: "the same source, read and not run: a delegated job gets no OpenBot tools",
     },
   ],
+  ownedDirs: [OWNED],
+  planPackage: planKept,
+  packageFaults: keptFaults,
+  packageNotes: keptNotes,
   extraRegions: (models, { lineStartingWith }) => [
     {
       file: "README.md",
