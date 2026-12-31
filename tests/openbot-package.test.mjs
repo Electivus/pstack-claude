@@ -134,6 +134,7 @@ describe("the package of the working tree", () => {
       "LICENSE-cursor-team-kit": "LICENSE-cursor-team-kit",
       "LICENSE-thermos": "LICENSE-thermos",
       "NOTICE-skills.md": "NOTICE-skills.md",
+      "skills/pstack-make-bot-ui/references/LICENSE.md": "plugins/pstack/openbot/skills/make-bot-ui/references/LICENSE.md",
     };
     for (const [path, original] of Object.entries(originals)) {
       expect({ path, same: pkg.get(path).bytes.equals(readFileSync(join(fork, original))) }).toEqual({ path, same: true });
@@ -315,6 +316,7 @@ const DEFECTS = [
   ["an agent that is gone", (p) => p.delete("agents/thermo-nuclear-review-subagent.md"), /an agent that does not exist: pstack:thermo-nuclear-review-subagent/, /agents\/thermo-nuclear-review-subagent\.md: missing/],
   ["an altered script", (p) => p.set(`${PM}/scripts/resume.mjs`, file("x")), /resume\.mjs: must be an exact copy/],
   ["an altered license", (p) => edit(p, "LICENSE", "MIT", "ISC"), /LICENSE: must be an exact copy/],
+  ["an emptied license of one skill", (p) => p.set("skills/pstack-make-bot-ui/references/LICENSE.md", file("")), /pstack-make-bot-ui\/references\/LICENSE\.md: must be an exact copy/],
   ["a license that is gone", (p) => p.delete("LICENSE-thermos"), /LICENSE-thermos: missing/, /broken link LICENSE-thermos/],
   ["a notice that is gone", (p) => p.delete("NOTICE.md"), /^NOTICE\.md: missing/, /broken link NOTICE\.md/, /version and commit lines/],
   ["a file the source does not have", (p) => p.set("skills/pstack-arena/more.txt", file("x")), /more\.txt: not a file of the source/],

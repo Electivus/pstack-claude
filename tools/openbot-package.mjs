@@ -225,7 +225,7 @@ ${skills.map(({ name, description }) => `- \`$${name}\`: ${description}`).join("
 
 const notice = (version, commit) => `# Notice
 
-pstack by Lauren Tan, ported by Michael Denyer, from the Electivus fork. MIT License. [NOTICE-skills.md](NOTICE-skills.md) names each source with its copyright and its license: [LICENSE](LICENSE), [LICENSE-cursor-team-kit](LICENSE-cursor-team-kit), and [LICENSE-thermos](LICENSE-thermos).
+pstack by Lauren Tan, ported by Michael Denyer, from the Electivus fork. MIT License. [NOTICE-skills.md](NOTICE-skills.md) names each source with its copyright and its license: [LICENSE](LICENSE), [LICENSE-cursor-team-kit](LICENSE-cursor-team-kit), and [LICENSE-thermos](LICENSE-thermos). \`pstack-make-bot-ui\` is only in this package. It is adapted from Lauren Tan's Bot UI skill for Grok Bot, under the same MIT License, which is also in \`<skills>/pstack-make-bot-ui/references/LICENSE.md\`.
 
 - Source: ${REPO_URL}
 - Version: ${version}${commit ? `\n- Commit: \`${commit}\`` : ""}

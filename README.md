@@ -331,6 +331,8 @@ bun tools/openbot-package.mjs --out "<bot folder>/pstack-package"
 
 On a Claude bot, a panel runs on the bot's own account. With the default models, `interrogate` starts 4 subagents (`opus`, `fable`, `sonnet`, `haiku`), and `arena` starts 4 (`opus`, `fable`, `sonnet`, `haiku`) and then one judge. Each one spends that account's quota.
 
+`$pstack-make-bot-ui` is only for OpenBot. It gives you a page, a card, or buttons to act on.
+
 Nothing routes tasks to pstack by itself on OpenBot, so call the skill you want. On a Claude bot, pstack reads its models from the same `pstack-models.md` that Claude Code reads on your computer, unless the bot has a sheet of its own. `$pstack-setup-pstack` asks which one to change. To go back to the shared sheet, delete `.claude/pstack-models.md` from the bot's folder.
 
 OpenBot's skill learning is on by default. It does not rewrite a skill installed from the link, but it can rewrite the main `pstack` skill on a bot that made it from a folder. See [OpenBot](docs/reference.md#openbot) for how to notice and undo that, and for what has not been tested. The [OpenBot mapping](plugins/pstack/skills/poteto-mode/references/openbot-tools.md) covers subagents, waits, routines, and models.

@@ -27,6 +27,7 @@ This plugin is a port of upstream MIT-licensed work. The port's modifications an
 | `plugins/pstack/skills/statechart/`, `plugins/pstack/skills/ketchup-video/` (v0.15.31 and v0.15.32 additions) | [cursor/plugins/pstack @ e73df47](https://github.com/cursor/plugins/tree/e73df47/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
 | `plugins/pstack/skills/reframe/` (v0.15.48 addition) | [cursor/plugins/pstack @ ca782ed](https://github.com/cursor/plugins/tree/ca782ed/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
 | `plugins/pstack/skills/no-prose/` (v0.15.51 addition) | [cursor/plugins/pstack @ b87eb86](https://github.com/cursor/plugins/tree/b87eb86/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
+| `plugins/pstack/openbot/skills/make-bot-ui/` (adapted for OpenBot from `skills/make-bot-ui/`, which the shared skills exclude) | [cursor/plugins/pstack @ b87eb86](https://github.com/cursor/plugins/tree/b87eb86/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
 
 ## What changed in the port
 

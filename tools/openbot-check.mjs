@@ -7,9 +7,9 @@ import { posix } from "node:path";
 import { parseFrontmatter, proseLines } from "./markdown.mjs";
 import { PLUGIN, SKILLS } from "./plugin.mjs";
 
-// The folders whose subfolders are skills. A second entry adds its skills to
-// the package and to the check.
-export const SKILL_ROOTS = [SKILLS];
+// The folders whose subfolders are skills: the shared ones, and those that only
+// the OpenBot package has.
+export const SKILL_ROOTS = [SKILLS, `${PLUGIN}/openbot/skills`];
 
 const REGULAR = ["100644", "100755"];
 
