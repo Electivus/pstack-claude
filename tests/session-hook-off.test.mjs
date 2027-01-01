@@ -13,6 +13,7 @@ import { everyRoleSheet, sessionHookOffCases } from "./session-hook-off.mjs";
 import { writeSheet } from "./session-hook-sheets.mjs";
 import { COMMAND_HOOKS, expectedText, offCase, pluginRoot } from "./session-hook-commands.mjs";
 import { hermesSection } from "./hermes-plugin.mjs";
+import { piRoamMandate, piRoamPrompt } from "./pi-roam-prompt.mjs";
 import { scratch } from "./scratch.mjs";
 
 const TESTS = "tests/session-hook-off.test.mjs";
@@ -83,6 +84,7 @@ const modules = {
   OMP: { run: ompMain, mandate, sheet: everyRoleSheet("claude-opus-5") },
   "OpenCode 2": { run: openCodeSystem, mandate: readFileSync(join(pluginRoot, "hooks/session-start-opencode.md"), "utf8").trimEnd(), sheet: everyRoleSheet("anthropic/claude-opus-5") },
   "Hermes Agent": { run: (sheet) => hermesSection({ sheet }), mandate: readFileSync(join(pluginRoot, "hermes/routing.md"), "utf8").trimEnd(), sheet: everyRoleSheet("claude-opus-5") },
+  "Pi Roam": { run: piRoamPrompt, mandate: piRoamMandate, sheet: "swarm workers: opus\n", roles: ["swarm workers: opus"] },
 };
 
 const commands = Object.fromEntries(Object.keys(COMMAND_HOOKS).map((runtime) => [runtime, offCase(runtime)]));

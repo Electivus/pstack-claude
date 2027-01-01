@@ -22,10 +22,11 @@ import muse from "./harnesses/muse.mjs";
 import omp from "./harnesses/omp.mjs";
 import opencode from "./harnesses/opencode.mjs";
 import pi from "./harnesses/pi.mjs";
+import piRoam from "./harnesses/pi-roam.mjs";
 import vibe from "./harnesses/vibe.mjs";
 import { registryFaults as checkRegistry } from "./harnesses/obligations.mjs";
 
-export const RUNTIMES = [codex, pi, copilot, muse, minimax, agy, omp, kimi, grok, dsh, opencode, vibe, freehand, hermes].map((runtime) => ({
+export const RUNTIMES = [codex, pi, copilot, muse, minimax, agy, omp, kimi, grok, dsh, opencode, vibe, freehand, hermes, piRoam].map((runtime) => ({
   ...runtime,
   ...runtime.configureInstall?.(harnessById(runtime.install), runtime.install),
   tools: `${SKILLS}/poteto-mode/references/${runtime.mapping}`,

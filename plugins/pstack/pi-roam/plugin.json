@@ -1,0 +1,11 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pstack",
+  "version": "1.100.0",
+  "title": "pstack",
+  "description": "Routes engineering work to pstack's poteto-mode skill and gives the agents your pstack model sheet. open-pstack installs the skills.",
+  "icon": "layers",
+  "requires": [
+    "pi.harness"
+  ]
+}

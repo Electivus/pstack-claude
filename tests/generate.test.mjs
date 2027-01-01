@@ -102,7 +102,7 @@ describe("regions", () => {
     const text = readFileSync(join(repoRoot, file), "utf8")
       .replace(/The `session hook` line applies to [^.]+\./, "The `session hook` line applies to the Claude Code plugins and to the pstack Pi extension. Ask before changing the sheet.");
     const stamped = applyRegions(file, text, models);
-    expect(stamped).toContain("and Hermes Agent plugins and to the pstack Pi extension. Ask before changing the sheet.");
+    expect(stamped).toContain("Hermes Agent, and Pi Roam plugins and to the pstack Pi extension. Ask before changing the sheet.");
   });
 
   test("regenerating the README runtime list preserves following sentences", () => {
@@ -114,7 +114,7 @@ describe("regions", () => {
     );
     expect(text).not.toBe(source);
     const stamped = applyRegions(file, text, models);
-    expect(stamped).toContain("and Hermes Agent. Consult its mapping before enabling the hook. The runtimes deliver");
+    expect(stamped).toContain("Hermes Agent, and Pi Roam. Consult its mapping before enabling the hook. The runtimes deliver");
   });
 
   test("setup-pstack override sheet scopes PSTACK_SESSION_HOOK=off to the runtimes that honor it", () => {
@@ -125,7 +125,7 @@ describe("regions", () => {
     expect(sheet).not.toContain("leaves it on unless the environment sets `PSTACK_SESSION_HOOK=off`");
     expect(sheet).toContain("`session hook: off` stops the supported runtime's pstack routing hook from injecting the poteto-mode mandate; any other value, or no line, leaves it on.");
     expect(sheet).toContain("Setting `PSTACK_SESSION_HOOK=off` in the environment also keeps the hook off on Claude Code, and on Codex, GitHub Copilot, Muse, Antigravity, and Vibe when the runtime passes the variable to its hooks;");
-    expect(sheet).toContain("MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, OpenCode 2, and Hermes Agent plugins read only the sheet.");
+    expect(sheet).toContain("MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, OpenCode 2, Hermes Agent, and Pi Roam plugins read only the sheet.");
   });
 
   test("setup-pstack steps 4 and 8 scope the PSTACK_SESSION_HOOK claim to the runtimes that honor it", () => {
@@ -133,7 +133,7 @@ describe("regions", () => {
     const step8 = text.slice(text.indexOf("### 8. Confirm"), text.indexOf("### 9."));
     expect(step8).not.toContain("When `PSTACK_SESSION_HOOK` is `off` in the environment, say");
     expect(step8).toContain("on Claude Code, or on Codex, GitHub Copilot, Muse, Antigravity, or Vibe when the runtime passes the variable to its hooks, say that it keeps the hook off over the sheet.");
-    expect(step8).toContain("MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, OpenCode 2, and Hermes Agent plugins read only the sheet, so do not report it there.");
+    expect(step8).toContain("MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, OpenCode 2, Hermes Agent, and Pi Roam plugins read only the sheet, so do not report it there.");
     expect(text).not.toContain("An environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
     expect(text).toContain("On Claude Code, and on Codex, GitHub Copilot, Muse, Antigravity, and Vibe when the runtime passes the variable to its hooks, an environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
   });
@@ -436,7 +436,7 @@ describe("lead lines", () => {
   });
 
   test("Codex, Copilot, Muse, Antigravity, DSH, OpenCode, Vibe, Freehand, and Hermes Agent stamp noted skill preambles; the other runtimes stamp none", () => {
-    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe", "Freehand", "Hermes Agent"]);
+    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe", "Freehand", "Hermes Agent", "Pi Roam"]);
     expect(codex.preamble).toBe(
       "On Codex, read the [platform mapping](../poteto-mode/references/codex-tools.md), including its per-skill notes, before following this skill.",
     );
@@ -471,6 +471,7 @@ describe("lead lines", () => {
     );
     expect(RUNTIMES.find((r) => r.name === "Kimi Code CLI").preamble).toBeNull();
     expect(pi.preamble).toBeNull();
+    expect(RUNTIMES.find((r) => r.name === "Pi Roam").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "MiniMax Code").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "OMP").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "Grok Build").preamble).toBeNull();

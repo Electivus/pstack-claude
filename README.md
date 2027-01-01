@@ -42,7 +42,7 @@ The `open-pstack` package on npm and Homebrew comes from the original project an
 
 The shared `~/.agents/skills` directory (id `skills`) is never chosen by default, because Codex and OpenCode read it as well as their own plugin and would load each skill twice. Choose it for Gemini CLI, Prime Agent, or DeepSeek Harness.
 
-Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, Hermes Agent, and the shared skills directory install from a local copy of the plugin. `open-pstack` stages the clone's copy at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, run `git pull` in the clone and run `node installer/bin/open-pstack.mjs` there again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Grok Build and MiniMax Code keep the old version, so update them with the steps in their own sections below. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
+Muse, Grok Build, MiniMax Code, Antigravity, Vibe, Freehand, Hermes Agent, Pi Roam, and the shared skills directory install from a local copy of the plugin. `open-pstack` stages the clone's copy at `~/.local/share/open-pstack/pstack`, or under `XDG_DATA_HOME` when that is set, and stages a copy without `agents/` at `pstack-agy` beside `pstack` for Antigravity. To update, run `git pull` in the clone and run `node installer/bin/open-pstack.mjs` there again. That refreshes the staged copy, so the skill links pick up the new version and any new skills. Grok Build and MiniMax Code keep the old version, so update them with the steps in their own sections below. Plugins that a harness installed itself update through that harness, as its section below describes. See [Install with open-pstack](docs/reference.md#install-with-open-pstack) for uninstalling.
 
 ### One harness at a time
 
@@ -286,6 +286,23 @@ The skills are ordinary Hermes skills, so you can edit them, and Hermes's own ba
 
 </details>
 
+<details>
+<summary><strong>Pi Roam</strong></summary>
+
+[Pi Roam](https://www.npmjs.com/package/@earendil-works/pi-roam) is a different program from the Pi coding agent, which has its own section above. If `pi-roam plugin list` shows another plugin named `pstack`, remove its source first with `pi-roam plugin remove <source>`, because Pi Roam refuses two plugins with one name. Start Pi Roam (`pi-roam start`), then run in your terminal with Node 20 or later:
+
+```shell
+git clone https://github.com/Electivus/pstack-claude
+cd pstack-claude
+node installer/bin/open-pstack.mjs --only pi-roam
+```
+
+This links the skills into `~/.config/pi/skills` and installs a small plugin that adds the poteto-mode mandate and your model sheet to each main conversation. It ends with `pi-roam apply`, which also loads any other plugin change you have waiting. To start a skill yourself, mention it with `@`, as in `@poteto-mode`, because Pi Roam's `/` menu lists prompt templates and not skills. The [Pi Roam mapping](plugins/pstack/skills/poteto-mode/references/pi-roam-tools.md) covers subagents, wake-ups, and models.
+
+To update, run `git pull` in the clone and the `node` command there again. See [Pi Roam](docs/reference.md#pi-roam) for uninstalling.
+
+</details>
+
 <a id="deepseek-harness"></a>
 <details>
 <summary><strong>DeepSeek Harness (skills-only)</strong></summary>
@@ -320,7 +337,7 @@ Or, from the same clone: `node installer/bin/open-pstack.mjs --only skills`. To 
 
 ### Configure
 
-pstack provides automatic routing on Claude Code, Codex, Pi, GitHub Copilot, Muse, MiniMax Code, Antigravity, OMP, Kimi Code CLI, OpenCode 2, Vibe, and Hermes Agent. The runtimes deliver the instruction at different points: Kimi adds it while the plugin is enabled, OMP adds it before each main-agent turn, OpenCode adds it at each model step in root sessions, and Hermes adds it to the system prompt when a session starts. Grok Build exposes a routing hint through a skill description; the model may not follow it. Codex requires hook trust through `/hooks`, and Muse requires `muse plugins approve pstack`. Other harnesses have no automatic routing.
+pstack provides automatic routing on Claude Code, Codex, Pi, GitHub Copilot, Muse, MiniMax Code, Antigravity, OMP, Kimi Code CLI, OpenCode 2, Vibe, Hermes Agent, and Pi Roam. The runtimes deliver the instruction at different points: Kimi adds it while the plugin is enabled, OMP adds it before each main-agent turn, OpenCode adds it at each model step in root sessions, Hermes adds it to the system prompt when a session starts, and Pi Roam adds it to every request of a main conversation. Grok Build exposes a routing hint through a skill description; the model may not follow it. Codex requires hook trust through `/hooks`, and Muse requires `muse plugins approve pstack`. Other harnesses have no automatic routing.
 
 Run `setup-pstack` to turn automatic routing on or off, change model defaults, or set a reasoning effort per role (`arena runners: opus @xhigh, fable @max`). On OMP, the session hook setting applies globally across profiles; on Kimi, enable or disable the plugin to control routing. See the [routing reference](docs/reference.md#automatic-routing).
 

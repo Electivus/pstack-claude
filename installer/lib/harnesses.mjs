@@ -230,6 +230,20 @@ export const HARNESSES = [
     },
   },
   {
+    id: "pi-roam",
+    name: "Pi Roam",
+    bin: "pi-roam",
+    needsBundle: true,
+    // The plugin holds only the routing. Pi Roam finds skills in its own home
+    // folder, so they are linked there. A second install of a known folder
+    // changes nothing, so apply loads the new copy of the plugin.
+    steps: ({ home, pluginDir }) => [
+      { kind: "link-skills", from: join(pluginDir, "skills"), to: join(home, ".config", "pi", "skills") },
+      run("pi-roam", "plugin", "install", pluginDir, "--yes"),
+      run("pi-roam", "apply"),
+    ],
+  },
+  {
     id: "skills",
     name: SKILLS_LABEL,
     bin: null,
