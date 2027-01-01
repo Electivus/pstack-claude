@@ -23,7 +23,7 @@ A bot is not a T3 Code or Orca session, even when it has their tools.
 | Ask the human (`AskUserQuestion`) | On Claude, `AskUserQuestion`. On another provider, `openbot.ask_user`, with one to three questions. |
 | Confirm an external or irreversible action | `openbot.ask_ui`, a card with buttons. When the user skips it or it expires, do not act. |
 | Give the user buttons, a card, or a page | The `make-bot-ui` skill, which only the OpenBot package has. |
-| Track tasks (`TaskCreate`, `TaskUpdate`, `TodoWrite`) | The provider's native step list. Without one, use poteto-mode's Markdown checklist. `mcp__ccd_turn__update_plan` belongs to the Claude desktop app and is not here. |
+| Track tasks (`TaskCreate`, `TaskUpdate`, `TodoWrite`) | The provider's native step list. Without one, use poteto-mode's Markdown checklist. The `ccd_turn` server's `update_plan` tool belongs to the Claude desktop app and is not here. |
 | Read Claude Code transcripts (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects`) | `openbot.history_search` and `openbot.history_read`. See [Chat history](#chat-history). |
 | Locate the Autopilot program store (`~/.claude/orchestrate/<slug>/`) | Use `pstack/orchestrate/<slug>/` under the Git common directory that [Resume storage](resume-storage.md) uses, for both the objective and the decision trail, so linked worktrees share the same store. |
 
