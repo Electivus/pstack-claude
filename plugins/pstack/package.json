@@ -2,7 +2,19 @@
   "name": "pstack",
   "version": "1.100.0",
   "private": true,
+  "type": "module",
   "omp": {
     "extensions": ["./omp/index.mjs"]
+  },
+  "chord": {
+    "plugins": ["pi-roam"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
   }
 }

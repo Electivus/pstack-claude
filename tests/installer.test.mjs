@@ -68,7 +68,7 @@ const sections = readmeCommands();
 const ctx = { home: "/home/u", env: {}, platform: "linux", pluginDir: PLUGIN_DIR };
 
 describe("registry matches the README recipes", () => {
-  const withBin = HARNESSES.filter((h) => h.bin && !["minimax", "kimi", "vibe", "agy", "freehand", "hermes"].includes(h.id));
+  const withBin = HARNESSES.filter((h) => h.bin && !["minimax", "kimi", "vibe", "agy", "freehand", "hermes", "pi-roam"].includes(h.id));
   for (const harness of withBin) {
     test(`${harness.id} runs the README commands`, () => {
       // Claude Code's README uses the in-session /plugin form of the same commands.
@@ -183,6 +183,16 @@ describe("registry matches the README recipes", () => {
     }
   });
 
+  test("Pi Roam links the skills, installs the plugin, and loads a new copy of it, and its README delegates to open-pstack", () => {
+    const piRoam = HARNESSES.find((h) => h.id === "pi-roam");
+    expect(sections["Pi Roam"]).toContain("node installer/bin/open-pstack.mjs --only pi-roam");
+    expect(piRoam.steps(ctx)).toEqual([
+      { kind: "link-skills", from: join(PLUGIN_DIR, "skills"), to: join("/home/u", ".config", "pi", "skills") },
+      { kind: "run", argv: ["pi-roam", "plugin", "install", PLUGIN_DIR, "--yes"] },
+      { kind: "run", argv: ["pi-roam", "apply"] },
+    ]);
+  });
+
   test("skills links each skill dir into ~/.agents/skills", () => {
     expect(readme).toContain("mkdir -p ~/.agents/skills");
     const skills = HARNESSES.find((h) => h.id === "skills");
@@ -255,7 +265,7 @@ function writeStubs(root, bin, log, exitCodes) {
       `process.exit(Number(code));\n`,
   );
   const node = nodePath();
-  for (const name of ["claude", "codex", "pi", "copilot", "muse", "omp", "kimi", "grok", "mcode", "opencode", "agy", "vibe", "freehand", "hermes"]) {
+  for (const name of ["claude", "codex", "pi", "copilot", "muse", "omp", "kimi", "grok", "mcode", "opencode", "agy", "vibe", "freehand", "hermes", "pi-roam"]) {
     const code = exitCodes[name] ?? 0;
     if (onWindows) {
       const forward = name === "muse" ? `"%~1" "%~2" "%~3"` : "%*";
@@ -318,6 +328,8 @@ describe("open-pstack CLI", () => {
       `opencode plugin add github:${repo}#main`,
       `agy plugin install ${s.staged}-agy`,
       "hermes plugins enable pstack",
+      `pi-roam plugin install ${s.staged} --yes`,
+      "pi-roam apply",
     ]);
     expect(r.out).toContain("kimi");
     expect(existsSync(join(s.staged, ".claude-plugin", "plugin.json"))).toBe(true);
@@ -333,6 +345,7 @@ describe("open-pstack CLI", () => {
     const hermes = onWindows ? join(s.home, "AppData", "Local", "hermes") : join(s.home, ".hermes");
     expect(readdirSync(join(hermes, "plugins", "pstack")).sort()).toEqual(["__init__.py", "plugin.yaml", "routing.md"]);
     expect(existsSync(join(hermes, "skills", "pstack", "poteto-mode", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(s.home, ".config", "pi", "skills", "poteto-mode", "SKILL.md"))).toBe(true);
     expect(existsSync(join(`${s.staged}-agy`, "agents"))).toBe(false);
     expect(existsSync(join(`${s.staged}-agy`, ".antigravity-plugin", "plugin.json"))).toBe(true);
     expect(existsSync(join(`${s.staged}-agy`, "hooks.json"))).toBe(true);

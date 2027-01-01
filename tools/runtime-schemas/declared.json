@@ -7,7 +7,8 @@
     "omp": "tools/runtime-schema-probe.mjs has no OMP probe",
     "kimi": "tools/runtime-schema-probe.mjs has no Kimi Code CLI probe",
     "dsh": "tools/runtime-schema-probe.mjs has no DeepSeek Harness probe",
-    "vibe": "tools/runtime-schema-probe.mjs has no Vibe probe"
+    "vibe": "tools/runtime-schema-probe.mjs has no Vibe probe",
+    "pi-roam": "tools/runtime-schema-probe.mjs has no Pi Roam probe"
   },
   "variantClaims": [
     {

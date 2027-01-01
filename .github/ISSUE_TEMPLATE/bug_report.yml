@@ -45,6 +45,7 @@ body:
         - Vibe
         - Freehand
         - Hermes Agent
+        - Pi Roam
         - Another harness
         - More than one, or not specific to a runtime
     validations:
