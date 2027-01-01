@@ -546,6 +546,17 @@ describe("port-local skill rules", () => {
     });
   }
 
+  test("poteto-help links to the files of this fork, not of the original", () => {
+    const help = readFileSync(join(skillsDir, "poteto-help/SKILL.md"), "utf8");
+    expect(help.match(/https?:\/\/[^\s)`]*pstack-claude[^\s)`]*/g)).toEqual([
+      "https://github.com/Electivus/pstack-claude/blob/main/plugins/pstack/",
+      "https://github.com/Electivus/pstack-claude/blob/main/README.md#install",
+      "https://github.com/Electivus/pstack-claude/blob/main/docs/reference.md#shared-skills-installation",
+      "https://github.com/Electivus/pstack-claude/blob/main/docs/reference.md#slash-commands",
+      "https://github.com/Electivus/pstack-claude/blob/main/docs/reference.md#runtime-support",
+    ]);
+  });
+
   test("#548 the Codex spawn schema check comes before the session effort lookup", () => {
     const text = readFileSync(join(skillsDir, "poteto-mode/references/codex-tools.md"), "utf8");
     const gate = text.indexOf("check the exposed schema before resolving either");

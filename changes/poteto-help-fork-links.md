@@ -1,0 +1,1 @@
+`/poteto-help` now links to this fork's [README](../README.md#install), [reference](../docs/reference.md), and skill files. Its links went to michael-denyer/pstack-claude, the project this fork comes from, whose files can differ from the ones you installed. The sync rules that wrote two of those links now name this fork too.
