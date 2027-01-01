@@ -274,6 +274,7 @@ function checkSkill(skill, text, faults) {
     const length = typeof data.description === "string" ? data.description.trim().length : 0;
     if (length < 1 || length > MAX_DESCRIPTION) faults.push(`${skill}: the description has ${length} characters, and OpenBot takes 1 to ${MAX_DESCRIPTION}`);
     if ("disable-model-invocation" in data) faults.push(`${skill}: disable-model-invocation keeps the agent from opening a skill the user names`);
+    if ("paths" in data) faults.push(`${skill}: paths hides a skill until the bot reads a matching file in its own folder`);
   }
   const links = [...text.matchAll(/\]\(([^)\s#]+)/g)].map((match) => posix.join(skill, match[1]));
   const points = skill === "pstack" ? text.includes(`\`<skills>/${MAP}\``) : links.includes(MAP);

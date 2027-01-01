@@ -37,7 +37,11 @@ Start a subagent with the provider's own tool.
 - **Cline, Hermes, and Kimi**: `spawn_agent`, `delegate_task`, and `Agent`.
 - **Any other provider**: use the subagent tool your tool list shows. With none, do the work in sequence, and say so. Leave a required independent review open.
 
-OpenBot does not register pstack's agents. For `subagent_type: "pstack:<agent>"`, use a general subagent instead (`general-purpose` on Claude). Open its prompt with the whole text of `<skills>/pstack/agents/<agent>.md`, and put your task after that. This covers `pstack:poteto-agent`, `pstack:comment-sicko`, and the two thermo-nuclear reviewers. Give `poteto-agent` the absolute path of the pstack-poteto-mode `SKILL.md`.
+OpenBot does not register pstack's agents. For `subagent_type: "pstack:<agent>"`, use a general subagent instead (`general-purpose` on Claude). This covers `pstack:poteto-agent`, `pstack:comment-sicko`, and the two thermo-nuclear reviewers. Write its prompt in this order:
+
+1. The line `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of `<skills>/pstack-poteto-mode`.
+2. The whole text of `<skills>/pstack/agents/<agent>.md`.
+3. Your task. For `poteto-agent`, include the absolute path of the pstack-poteto-mode `SKILL.md`.
 
 - **`run_in_background`** works on Claude. When the subagent ends after the turn did, Claude starts a turn with its result. That work ends when OpenBot restarts.
 - **`readonly`** is not enforced for a native subagent. State the limit in the brief, and check `git status` afterwards.

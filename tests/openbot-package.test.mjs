@@ -71,13 +71,15 @@ function committed(change) {
   }
 }
 
-// Every entry under a folder, with its type, its mode, and its content.
-function snapshot(dir) {
-  const entries = {};
-  for (const path of readdirSync(dir, { recursive: true }).sort()) {
+// Every entry under a folder, with its type, its mode, and its content. Bun's
+// recursive readdir fails on a link that loops, so this goes folder by folder.
+function snapshot(dir, entries = {}, inside = "") {
+  for (const name of readdirSync(join(dir, inside)).sort()) {
+    const path = join(inside, name);
     const stat = lstatSync(join(dir, path));
     if (stat.isSymbolicLink()) entries[path] = `link ${readlinkSync(join(dir, path))}`;
     else entries[path] = stat.isFile() ? `${(stat.mode & 0o777).toString(8)} ${Bun.hash(readFileSync(join(dir, path)))}` : "folder";
+    if (stat.isDirectory()) snapshot(dir, entries, path);
   }
   return entries;
 }
@@ -143,6 +145,31 @@ describe("the package of the working tree", () => {
     const licenses = [...pkg.keys()].filter((path) => path.startsWith(`${PM}/references/licenses/`));
     expect(licenses).not.toEqual([]);
     for (const path of licenses) expect(pkg.get(path).bytes.equals(readFileSync(join(fork, path.replace(PM, "plugins/pstack/skills/poteto-mode"))))).toBe(true);
+  });
+
+  // With `paths`, a Claude bot does not know the skill until it reads such a file.
+  test.each([
+    ["on one line", 'paths: ["**/*.ts"]\n'],
+    ["as a list", "paths:\n  - '**/*.ts'\n\n# and\n  - '**/*.tsx'\n"],
+    ["as a list that is not indented", "paths:\n- '**/*.ts'\n- '**/*.tsx'\n"],
+    ["with the key in double quotes", '"paths": ["**/*.ts"]\n'],
+    ["with the key in single quotes", "'paths':\n  - '**/*.ts'\n"],
+    ["with a space before the colon", 'paths : ["**/*.ts"]\n'],
+    ["in brackets over several lines", 'paths: [\n  "**/*.ts",\n  # note: more\n  "**/*.tsx"\n]\n'],
+  ])("leaves out a skill's paths, %s, and keeps the rest", (_, field) => {
+    const path = `${PLUGIN_ARENA}/SKILL.md`;
+    const body = "\npaths: in the body\n";
+    const withText = (more) => ({ ...source, files: new Map(source.files).set(path, file(more(text(source.files.get(path))) + body)) });
+    // The field can come before a plain key, before a quoted one, or last.
+    const withNote = (skill) => skill.replace(/^(?=---\n\n)/m, () => '"x-note" : kept\n');
+    const plain = withText(withNote);
+    for (const place of [/^(?=description: )/m, /^(?="x-note" : )/m, /^(?=---\n\n)/m]) {
+      const added = withText((skill) => withNote(skill).replace(place, () => field));
+      expect(text(added.files.get(path))).not.toBe(text(plain.files.get(path)));
+      const built = buildPackage(added);
+      expect(text(built.get(ARENA))).toBe(text(buildPackage(plain).get(ARENA)));
+      expect(faultsOf(built, added)).toEqual([]);
+    }
   });
 
   test("puts the pointer to the mapping under the title, or first when there is none", () => {
@@ -327,6 +354,7 @@ const DEFECTS = [
   ["frontmatter that is not YAML", (p) => edit(p, ARENA, "name: pstack-arena", "name: [pstack-arena"), /pstack-arena: frontmatter is not YAML/],
   ["no frontmatter", (p) => edit(p, ARENA, "---\n", ""), /pstack-arena: no frontmatter/],
   ["disable-model-invocation", (p) => edit(p, ARENA, "name: pstack-arena", "name: pstack-arena\ndisable-model-invocation: true"), /pstack-arena: disable-model-invocation/],
+  ["paths", (p) => edit(p, ARENA, "name: pstack-arena", "name: pstack-arena\n\"paths\": ['**/*.ts']"), /pstack-arena: paths hides a skill/],
   ["a description over the limit", describeAs("x".repeat(1025)), /the description has 1025 characters/],
   ["an empty description", describeAs('""'), /the description has 0 characters/],
   ["a description of spaces", describeAs('"   "'), /the description has 0 characters/],
@@ -491,6 +519,9 @@ describe("--out is refused, and nothing changes, for", () => {
     ["a package with one more file", (dir) => { install(join(dir, "out")); writeFileSync(join(dir, "out/skills/pstack-arena/mine"), ""); return "out"; }, NOT_WRITTEN],
     ["a package with one more folder", (dir) => { install(join(dir, "out")); mkdirSync(join(dir, "out/mine")); return "out"; }, NOT_WRITTEN],
     ["a package with one more link", (dir) => { install(join(dir, "out")); symlinkSync("SKILL.md", join(dir, "out/mine")); return "out"; }, NOT_WRITTEN],
+    ["a package with a link to itself", (dir) => { install(join(dir, "out")); symlinkSync("mine", join(dir, "out/mine")); return "out"; }, NOT_WRITTEN],
+    ["a package with a link to its own folder", (dir) => { install(join(dir, "out")); symlinkSync("..", join(dir, "out/skills/mine")); return "out"; }, NOT_WRITTEN],
+    ["a work folder with a link to itself", (dir) => { mkdirSync(join(dir, ".out.openbot-package")); writeFileSync(join(dir, ".out.openbot-package/plan.json"), ""); symlinkSync("mine", join(dir, ".out.openbot-package/mine")); return "out"; }, "/mine is in the way, and this command did not write it"],
     ["a package with an edited file", (dir) => { install(join(dir, "out")); appendFileSync(join(dir, "out", ARENA), "mine\n"); return "out"; }, NOT_WRITTEN],
     ["a package with an edited notice", (dir) => { install(join(dir, "out")); writeFileSync(join(dir, "out/NOTICE.md"), readFileSync(join(dir, "out/NOTICE.md"), "utf8").replace("# Notice", "# Notice\n\nmine")); return "out"; }, NOT_WRITTEN],
     ["a package with a renamed file", (dir) => { install(join(dir, "out")); renameSync(join(dir, "out", ARENA), join(dir, "out/skills/pstack-arena/mine.md")); return "out"; }, NOT_WRITTEN],

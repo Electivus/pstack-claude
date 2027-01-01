@@ -10,6 +10,7 @@ This package is for OpenBot. It is not the pstack of OpenBot's Marketplace. Thes
 - Each skill `<name>` is `pstack-<name>`, in links, commands, paths, and mentions. The command `/<name>` is `$pstack-<name>`.
 - A path in the installed plugin, such as `<plugin>/skills/<name>/`, is `<skills>/pstack-<name>/`.
 - Each `SKILL.md` links the OpenBot mapping.
+- No `SKILL.md` has a `paths` field, which would hide the skill from a bot until it reads a matching file in its own folder.
 - `agents/poteto-agent.md` looks for its skill in the skill catalog, not in the plugin folder, and `pstack-poteto-help` links to the files of this fork, not of the original.
 - This notice and the index `SKILL.md` are added. Every script and license file is an exact copy.
 
