@@ -15,7 +15,11 @@ On Muse, read the [platform mapping](../pstack-poteto-mode/references/muse-tools
 
 On Antigravity, read the [platform mapping](../pstack-poteto-mode/references/agy-tools.md), including its per-skill notes, before following this skill.
 
+On Grok Build, read the [platform mapping](../pstack-poteto-mode/references/grok.md), including its per-skill notes, before following this skill.
+
 On DeepSeek Harness, read the [platform mapping](../pstack-poteto-mode/references/dsh-tools.md), including its per-skill notes, before following this skill. If the relative link is missing, find `pstack-poteto-mode` in the skill catalog and open `references/dsh-tools.md` from its directory.
+
+On OpenCode 2, read the [platform mapping](../pstack-poteto-mode/references/opencode-tools.md), including its per-skill notes, before following this skill.
 
 On Freehand, read the [platform mapping](../pstack-poteto-mode/references/freehand-tools.md), including its per-skill notes, before following this skill. If the relative link is missing, find `pstack-poteto-mode` in the skill catalog and open `references/freehand-tools.md` from its directory.
 
