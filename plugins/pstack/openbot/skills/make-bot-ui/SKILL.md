@@ -11,11 +11,20 @@ Use a surface that OpenBot already has. It needs no server, no secret, and no ne
 
 | The person needs | Use | What a click does |
 | --- | --- | --- |
-| To decide one thing now, while you wait | `openbot.ask_ui` | Answers you at once |
-| Up to 3 fixed actions beside a number or a short text | A card with `buttons`, from `openbot.dashboard` | Fills in a message, and the person presses **Send** |
-| To work through a queue, or to make several choices | A Markdown page, from `openbot.dashboard_page` | Fills in a message, and the person presses **Send** |
+| To make one decision now, about one thing or a whole set, with the person here | `openbot.ask_ui` | Answers you at once |
+| Up to 3 fixed actions that stay on the Dashboard, beside a number or a short text | A card with `buttons`, from `openbot.dashboard` | Fills in a message, and the person presses **Send** |
+| To make one decision later, about one thing or a whole set, when the person comes back | A Markdown page, from `openbot.dashboard_page` | Fills in a message, and the person presses **Send** |
+| To decide item by item, as in a queue, or to make several choices | A Markdown page, from `openbot.dashboard_page` | Fills in a message, and the person presses **Send** |
 | Controls that Markdown cannot show | An HTML page, from `openbot.dashboard_page` | Fills in a message, and the person presses **Send** |
-| A click with no **Send**, a person without OpenBot, or another system | A [webhook](#when-to-use-a-webhook) | Wakes the bot |
+| A click from a person who cannot use **Send**, a person without OpenBot, or another system | A [webhook](#when-to-use-a-webhook) | Wakes the bot |
+
+"Let me approve these with a click" has three answers:
+
+- **One decision for the whole set**, with the person here: `openbot.ask_ui`. The click is the answer.
+- **One decision for the whole set**, with the person away, as at the end of a routine: a Markdown page. Put the buttons of that decision on one line. The person picks one and presses **Send** on coming back.
+- **One decision for each item**, with the person here or away: a Markdown page. The person picks a button on each line, and one **Send** carries all the picks. Use the page even when the set has three items or fewer.
+
+A card is for actions that the person repeats, not for items that wait for a decision. A wish to click is no reason for a webhook. Offer one only when the person knows about **Send** and cannot use it.
 
 Tell the person about **Send** when you hand over a card or a page. A click alone reaches nobody.
 
@@ -23,7 +32,7 @@ Tell the person about **Send** when you hand over a card or a page. A click alon
 
 ### Question card
 
-`openbot.ask_ui` shows up to 8 rows and 1 to 4 buttons. It answers `answered` with the button's `actionId`, `skipped`, or `expired`. Act only on `answered`. For a question with options, use `openbot.ask_user`.
+`openbot.ask_ui` shows up to 8 rows and 1 to 4 buttons. It answers `answered` with the button's `actionId`, `skipped`, or `expired`. Act only on `answered`. For a question with options, use the tool that the OpenBot mapping gives for `AskUserQuestion`.
 
 ### Dashboard card
 
@@ -66,7 +75,7 @@ Two surfaces look right and are not. The buttons of an `openbot.html_render` pag
 
 ## When to use a webhook
 
-Use one only when a click must work with no **Send**, when the person does not have OpenBot, or when another system sends the event. A small server on this computer then holds the secret and signs each request. The browser talks to that server, and never to OpenBot's address.
+Use one only when the person cannot use **Send**, when the person does not have OpenBot, or when another system sends the event. A small server on this computer then holds the secret and signs each request. The browser talks to that server, and never to OpenBot's address.
 
 Four rules hold for the whole path:
 

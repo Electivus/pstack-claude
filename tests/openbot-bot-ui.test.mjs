@@ -49,6 +49,10 @@ async function openbot(...answers) {
   return { events, url: `http://127.0.0.1:${server.address().port}${ROUTE}` };
 }
 
+// A clock that is a second later each time the server reads it, for what would
+// otherwise take seconds to see.
+const FAST_CLOCK = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent("const now = Date.now; let reads = 0; Date.now = () => now() + 1000 * ++reads;")}` };
+
 const hangUp = (request) => request.socket.destroy();
 
 function keyFile(text = SECRET) {
@@ -180,10 +184,12 @@ describe.skipIf(noNode)("the make-bot-ui server example", () => {
 
   test.each([429, 503, 504])("%d is retried with the same delivery ID and a fresh signature", async (status) => {
     const bot = await openbot(status, status, 202);
-    const ui = await start(bot.url);
+    const ui = await start(bot.url, { env: FAST_CLOCK });
     expect((await ui.press()).status).toBe(200);
     expect(bot.events).toHaveLength(3);
     expect(new Set(bot.events.map((event) => event.id)).size).toBe(1);
+    expect(new Set(bot.events.map((event) => event.timestamp)).size).toBe(3);
+    expect(new Set(bot.events.map((event) => event.signature)).size).toBe(3);
     expect(bot.events.every((event) => event.verified)).toBe(true);
     expectNoSecret(ui, bot.events);
   });
