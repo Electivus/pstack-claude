@@ -291,11 +291,6 @@ describe("the builder stops", () => {
     expect(() => buildPackage(twice)).toThrow(/agents\/poteto-agent\.md: .* review EDITS/);
   });
 
-  test("when a text it edits everywhere is there once more", () => {
-    const more = changed("plugins/pstack/skills/poteto-help/SKILL.md", (help) => `${help}\nhttps://github.com/michael-denyer/pstack-claude/issues\n`);
-    expect(() => buildPackage(more)).toThrow(/poteto-help\/SKILL\.md: .* review EDITS/);
-  });
-
   test("when a phrase it protects is gone", () => {
     const gone = changed("plugins/pstack/skills/technical-writing/SKILL.md", (skill) => skill.replace("technical-writing standard", "standard"));
     expect(() => buildPackage(gone)).toThrow(/"technical-writing standard" .* review PROTECTED/);

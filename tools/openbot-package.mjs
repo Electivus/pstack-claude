@@ -42,8 +42,7 @@ export const PACKAGED = [...SOURCES, ...SKILL_ROOTS.flatMap((root) => LEFT_OUT.m
 // The license and notice files of a skill, which keep every word of their author.
 const LICENSE_TEXT = /(?:^|\/)(?:licenses\/|(?:LICENSE|NOTICE)(?![a-z]))/;
 
-// Text that is true only in the plugin. Each `from` must occur exactly once, or
-// exactly `times`. An edit sees the text that the edits above it left.
+// Text that is true only in the plugin. Each `from` must occur exactly once.
 const EDITS = [
   {
     file: `${PLUGIN}/agents/poteto-agent.md`,
@@ -53,12 +52,6 @@ const EDITS = [
       "`.claude-plugin/plugin.json` has the highest `version`. Your skill catalog hides this skill, so a missing catalog entry " +
       "does not mean pstack is absent. If no such file exists, stop and tell your parent.",
     to: "With no path, load the `poteto-mode` skill from your skill catalog before any other work. If it is not there, stop and tell your parent.",
-  },
-  {
-    file: `${SKILLS}/poteto-help/SKILL.md`,
-    from: "https://github.com/michael-denyer/pstack-claude/",
-    to: `${REPO_URL}/`,
-    times: 5,
   },
   {
     file: `${SKILLS}/poteto-help/SKILL.md`,
@@ -250,7 +243,7 @@ This package is for OpenBot. It is not the pstack of OpenBot's Marketplace. Thes
 - A path in the installed plugin, such as \`<plugin>/skills/<name>/\`, is \`<skills>/pstack-<name>/\`.
 - Each \`SKILL.md\` links the OpenBot mapping.
 - No \`SKILL.md\` has a \`paths\` field, which would hide the skill from a bot until it reads a matching file in its own folder.
-- \`agents/poteto-agent.md\` looks for its skill in the skill catalog, not in the plugin folder, and \`pstack-poteto-help\` links to the files of this fork, not of the original.
+- \`agents/poteto-agent.md\` looks for its skill in the skill catalog, not in the plugin folder, and \`pstack-poteto-help\` gives the public copy of a skill's file in this package, not in the plugin.
 - This notice and the index \`SKILL.md\` are added. Every script and license file is an exact copy.
 
 Not included: the tests of the statechart tool, and what only a plugin uses, such as hooks, manifests, and the extensions for other agents.
@@ -272,9 +265,9 @@ export function buildPackage(source, roots = SKILL_ROOTS) {
     const { mode, bytes } = sourceFile(source, path);
     let text = bytes.toString("utf8");
     for (const edit of EDITS.filter(({ file }) => file === path)) {
-      if (text.split(edit.from).length - 1 !== (edit.times ?? 1)) continue;
+      if (text.split(edit.from).length - 1 !== 1) continue;
       edits.delete(edit);
-      text = text.replaceAll(edit.from, () => edit.to);
+      text = text.replace(edit.from, () => edit.to);
     }
     for (const phrase of unused) if (text.includes(phrase)) unused.delete(phrase);
     return { mode, text: rename(relink(text, path)) };
