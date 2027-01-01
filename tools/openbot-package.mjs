@@ -131,8 +131,10 @@ export function readFile(path) {
   return stat.isFile() ? { mode: modeOf(stat), bytes: readFileSync(path) } : { mode: "120000", bytes: Buffer.alloc(0) };
 }
 
-// Every path under a folder, relative to it, with slashes.
-const entriesOf = (dir) => readdirSync(dir, { recursive: true }).map((path) => path.split(sep).join("/"));
+// Every path under a folder, relative to it, with slashes. A symbolic link is
+// one path: Bun's recursive readdir follows it, and fails on one that loops.
+const entriesOf = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => [entry.name, ...(entry.isDirectory() ? entriesOf(join(dir, entry.name)).map((path) => `${entry.name}/${path}`) : [])]);
 
 // Every file under a folder, relative to it, with git's modes.
 export function readFolder(dir) {
@@ -207,6 +209,18 @@ function withPointer(text) {
   return `${head}\n${POINTER}\n\n${body.slice(title.length).replace(/^\n+/, "")}`;
 }
 
+// The start of a top-level field in frontmatter: its key, bare or in quotes.
+const FIELD = String.raw`(?:"[^"\n]*"|'[^'\n]*'|(?:[^\s#"'\[\]{},-]|-(?=\S))[^\n]*?)[ \t]*:(?=\s)`;
+// The field `paths`, up to the next field or the end of the frontmatter.
+const PATHS_FIELD = new RegExp(String.raw`^(?:paths|"paths"|'paths')[ \t]*:(?=\s).*\n(?:(?!---\n|${FIELD}).*\n)*`, "m");
+
+// Claude Code lists a skill with `paths` only after it reads a matching file in
+// the bot's own folder, and the repositories a bot works in are outside it.
+function withoutPaths(text) {
+  const head = text.slice(0, text.length - parseFrontmatter(text).body.length);
+  return head.replace(PATHS_FIELD, "") + text.slice(head.length);
+}
+
 // Paths, not links: a link to another skill would work once installed, and be
 // broken in the package itself.
 const index = (skills) => `---
@@ -235,6 +249,7 @@ This package is for OpenBot. It is not the pstack of OpenBot's Marketplace. Thes
 - Each skill \`<name>\` is \`pstack-<name>\`, in links, commands, paths, and mentions. The command \`/<name>\` is \`$pstack-<name>\`.
 - A path in the installed plugin, such as \`<plugin>/skills/<name>/\`, is \`<skills>/pstack-<name>/\`.
 - Each \`SKILL.md\` links the OpenBot mapping.
+- No \`SKILL.md\` has a \`paths\` field, which would hide the skill from a bot until it reads a matching file in its own folder.
 - \`agents/poteto-agent.md\` looks for its skill in the skill catalog, not in the plugin folder, and \`pstack-poteto-help\` links to the files of this fork, not of the original.
 - This notice and the index \`SKILL.md\` are added. Every script and license file is an exact copy.
 
@@ -278,7 +293,7 @@ export function buildPackage(source, roots = SKILL_ROOTS) {
       }
       let { mode, text } = translated(path);
       if (file === "SKILL.md") {
-        text = withPointer(text.replace(/^(---\nname: )(?:pstack-)?/, "$1pstack-"));
+        text = withPointer(withoutPaths(text).replace(/^(---\nname: )(?:pstack-)?/, "$1pstack-"));
         listed.push({ name, description: parseFrontmatter(text).data?.description });
       }
       pkg.set(target, { mode, bytes: Buffer.from(text) });

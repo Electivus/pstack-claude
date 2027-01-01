@@ -4,10 +4,11 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { changes, plan, problems } from "../tools/generate.mjs";
+import { SKILL_ROOTS } from "../tools/openbot-check.mjs";
 import { readTree } from "../tools/openbot-kept.mjs";
 import { readFolder } from "../tools/openbot-package.mjs";
 import { scratchCheckout } from "./scratch.mjs";
@@ -155,6 +156,23 @@ describe("the generator", () => {
     expect(readFileSync(join(root, KEPT_ARENA), "utf8")).toContain("A new sentence.");
   }, TIMEOUT);
 
+  // Files of two roots can have one place in the package. Only the root that has
+  // the skill's SKILL.md holds the skill.
+  test.each(SKILL_ROOTS.slice(1))("without git, names a loose file that stands for one of a skill in %s", (own) => {
+    const root = archive();
+    const inSkill = [...readFolder(join(root, own)).keys()].filter((path) => path.includes("/"));
+    const loose = inSkill.filter((path) => !path.endsWith("/SKILL.md")).map((path) => `${SKILL_ROOTS[0]}/${path}`);
+    expect(loose).not.toEqual([]);
+    for (const path of loose) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), "loose\n");
+    }
+    const { status, stdout, stderr } = generate(root, "--check");
+    expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+    for (const path of loose) expect(stdout).toContain(`note: there is no git here to list ${path}, so ${FOLDER} leaves it out\n`);
+    expect(stdout.split("\n").filter((line) => line.startsWith("note: ") && line.includes(own))).toEqual([]);
+  }, TIMEOUT);
+
   test("without git and without the package, stops", () => {
     const root = archive();
     rmSync(join(root, FOLDER), { recursive: true });
@@ -175,6 +193,22 @@ describe("the generator", () => {
     expect(failed.stderr).toContain("FAIL: OpenBot package:\n");
     expect(failed.stderr).toContain("mentions a skill that does not exist: $pstack-nothing");
     expect(failed.stderr).toContain("skills/pstack-arena/private-key.md: a name OpenBot refuses");
+  }, TIMEOUT);
+
+  test("refuses a submodule in a skill, as the package command does, whether or not it is checked out", () => {
+    const root = repository();
+    const path = "plugins/pstack/skills/arena/other";
+    git(root, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "base");
+    git(root, "update-index", "--add", "--cacheinfo", `160000,${git(root, "rev-parse", "HEAD").trim()},${path}`);
+    for (const prepare of [() => {}, () => mkdirSync(join(root, path))]) {
+      prepare();
+      for (const args of [["--check"], []]) {
+        const { status, stderr } = generate(root, ...args);
+        expect(status).toBe(1);
+        expect(stderr).toContain(`${path} is a symbolic link or a submodule; a package holds only regular files`);
+      }
+    }
+    expect(git(root, "diff", "--name-only", "--", FOLDER)).toBe("");
   }, TIMEOUT);
 
   test("asks for a run when the folder is gone", () => {

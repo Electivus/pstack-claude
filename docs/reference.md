@@ -294,7 +294,7 @@ To uninstall, run `pi-roam plugin remove ~/.local/share/open-pstack/pstack`, and
 OpenBot installs a skill itself: it copies the files into a bot's folder and keeps a hash of each one. So this fork gives it a package, and nothing here writes to a bot's `.agents/skills` or `.claude/skills`. The package has:
 
 - `SKILL.md`, the main skill `pstack`, an index of the others.
-- `skills/pstack-<name>/`, one folder for each skill. Links and skill names in the text gain the prefix. Scripts and license files are copied as they are. The tests of the bundled statechart tool stay out, because OpenBot refuses a package of more than 1,000 files.
+- `skills/pstack-<name>/`, one folder for each skill. Links and skill names in the text gain the prefix. Scripts and license files are copied as they are. The `paths` field of a skill is left out, because it would hide the skill until the bot reads a matching file in its own folder. The tests of the bundled statechart tool stay out, because OpenBot refuses a package of more than 1,000 files.
 - `agents/`, the instructions of pstack's subagents.
 - `NOTICE.md`, with the version, and the licenses.
 
